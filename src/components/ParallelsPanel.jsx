@@ -4,6 +4,27 @@ import { findParallels, fetchText, queryPhrases } from '../lib/parallels.js';
 import { withIds } from './WitnessInput.jsx';
 
 const cache = new Map(); // phrases key → result, so unit edits or re-renders never search again
+
+// The local matcher (Yerushalmi, Amoraic midrash) lives in a worker that loads the corpus on first use.
+let matcher = null;
+let seq = 0;
+const waiting = new Map();
+function localMatch(text) {
+  if (!matcher) {
+    matcher = new Worker(new URL('../parallelsWorker.js', import.meta.url), { type: 'module' });
+    matcher.onmessage = (e) => {
+      const w = waiting.get(e.data.id);
+      waiting.delete(e.data.id);
+      if (!w) return;
+      if (e.data.error) w.reject(new Error(e.data.error)); else w.resolve(e.data.hits);
+    };
+  }
+  const id = ++seq;
+  return new Promise((resolve, reject) => {
+    waiting.set(id, { resolve, reject });
+    matcher.postMessage({ id, url: `${import.meta.env.BASE_URL}corpus/corpus.json`, text });
+  });
+}
 const WAIT_MS = 1200; // let the user finish pasting before asking Sefaria
 const SHOWN = 5;
 
@@ -71,7 +92,7 @@ function Suggestions({ syn, parallels, setParallels, onToast }) {
     setState({ status: 'searching' });
     setProgress(0);
     const h = setTimeout(() => {
-      findParallels(syn, { phrases, signal: ctl.signal, onProgress: (d, n) => setProgress(d / n) })
+      findParallels(syn, { phrases, local: localMatch, signal: ctl.signal, onProgress: (d, n) => setProgress(d / n) })
         .then((r) => { cache.set(key, r); setState({ status: 'done', ...r }); })
         .catch((e) => { if (e.name !== 'AbortError') setState({ status: 'error' }); });
     }, WAIT_MS);
@@ -130,11 +151,14 @@ function Suggestions({ syn, parallels, setParallels, onToast }) {
                     <a className="par-ref" href={p.url} target="_blank" rel="noreferrer">{p.heRef}</a>
                     <span className={`par-cat par-cat--${p.category}`}>{GROUP[p.category]}</span>
                     {p.snippet && <q className="par-snippet">{p.snippet}</q>}
+                    {!p.snippet && p.words && <span className="par-snippet par-words">{t('par_words')} {p.words.slice(0, 8).join(' · ')}</span>}
                   </div>
                   <div className="par-side">
                     <span className="par-why">
                       {p.shared > 0 && t('par_shared', { n: p.shared, of: p.of })}
-                      {p.shared > 0 && p.link && ' · '}
+                      {p.shared > 0 && (p.link || p.words) && ' · '}
+                      {p.words && t('par_rare', { n: p.words.length })}
+                      {p.words && p.link && ' · '}
                       {p.link && t('par_linked')}
                     </span>
                     <button type="button" className="btn btn-secondary btn-sm" disabled={added.has(p.ref) || adding === p.ref} onClick={() => add(p)}>

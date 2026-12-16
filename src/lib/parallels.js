@@ -7,8 +7,13 @@
 // 3. The passage hit by most phrases is taken to be the source itself ("זוהה כ…").
 // 4. Sefaria's curated links of that passage (Tosefta ↔ Mishnah ↔ Bavli ↔ Yerushalmi…) are added.
 // 5. Everything else is ranked by how many phrases it shares, plus link evidence.
+// Alongside, the local matcher (localParallels.js) compares the text with the Yerushalmi and Amoraic
+// midrash by spelling-blind rare words: those parallels rarely share an exact phrase with a Babylonian
+// or Mishnaic witness, so Sefaria's search misses them.
 
 import { clean, isLacuna, isAbbrev } from './hebrew.js';
+import { normWord } from './normalize.js';
+import { hebNum } from './synopsis.js';
 
 export const SEFARIA = 'https://www.sefaria.org';
 export const HAZAL = ['Mishnah', 'Tosefta', 'Talmud', 'Midrash'];
@@ -32,6 +37,28 @@ export function singleWitness(text) {
   const toks = text.split(/\s+/).filter(Boolean);
   return { N: toks.length, slots: [toks] };
 }
+
+/** The majority reading as running text (the input of the local matcher). */
+export function consensusText(syn) {
+  return consensus(syn).filter(Boolean).map((c) => c.word).join(' ');
+}
+
+/** Hebrew ref of a corpus segment: "תלמוד ירושלמי ברכות" + "1:1:2" → "תלמוד ירושלמי ברכות א׳:א׳:ב׳". */
+export function hebrewRef(heBook, ref) {
+  const tail = ref.replace(/^.*?(?=\d+(:\d+)*$)/, '');
+  const nums = tail ? tail.split(':').map((n) => `${hebNum(+n)}׳`).join(':') : '';
+  return `${heBook} ${nums}`.trim();
+}
+
+// Local matcher evidence (BM25 over shared rare words, see localParallels.js), calibrated on known
+// parallels and on texts with none in the corpus: chance matches score up to ~20 but share only 4
+// rare words; the weakest true parallel seen (Shabbat 33b ~ Yerushalmi Shevi'it 9:1) shares 5 at 15.
+// The text itself (a Yerushalmi witness) covers nearly all rare words of a window; the Yerushalmi on
+// a Tosefta covers up to ~0.8, so the bar for "this is the source" is higher than that.
+const LOCAL = { min: 14, shared: 5, strong: 30, scale: 8 };
+const LOCAL_HOME = { cover: 0.85, shared: 10 };
+const localCounts = (l) => !!l && ((l.shared >= LOCAL.shared && l.score >= LOCAL.min) || l.score >= LOCAL.strong);
+const localPoints = (l) => (localCounts(l) ? Math.min(7, 2 + (l.score - LOCAL.min) / LOCAL.scale) : 0);
 
 /** Most common reading of each column and how many witnesses share it. */
 export function consensus(syn) {
@@ -122,6 +149,18 @@ const sleep = (ms, signal) => new Promise((res, rej) => {
   signal?.addEventListener('abort', () => { clearTimeout(h); rej(new DOMException('aborted', 'AbortError')); });
 });
 
+/**
+ * The first segment of a Yerushalmi halakha is the Mishnah it discusses. A hit there is the Mishnah,
+ * not the Yerushalmi: it is redirected to the start of that halakha's own discussion (segment 2).
+ * "Jerusalem Talmud Nedarim 10:1:1" → "Jerusalem Talmud Nedarim 10:1:2"; "…10:1:1-4" → "…10:1:2-4".
+ */
+export function yerushalmiGemara(ref) {
+  const m = /^(Jerusalem Talmud .+ \d+:\d+):1(?:-(\d+))?$/.exec(ref);
+  if (!m) return null;
+  return `${m[1]}:2${m[2] && +m[2] > 2 ? `-${m[2]}` : ''}`;
+}
+const ON_MISHNAH = 2.5; // as much as Sefaria's "mishnah in talmud" link: the discussion of the same Mishnah
+
 /** One work in different editions is one source: "Tosefta Berakhot (Lieberman) 1:1" ~ "Tosefta Berakhot 1:1". */
 export const workRef = (ref) => ref.replace(/\s*\([^)]*\)/g, '');
 /** Section of a ref: "Mishnah Nedarim 10:1" → "Mishnah Nedarim 10", "Berakhot 2b:5" → "Berakhot 2b". */
@@ -172,7 +211,9 @@ const categoryOfLink = (l) => {
 export async function findParallels(syn, opts = {}) {
   const f = opts.fetch || globalThis.fetch.bind(globalThis);
   const phrases = opts.phrases || queryPhrases(syn);
-  if (!phrases.length) return { phrases, home: [], parallels: [] };
+  // the local matcher (Yerushalmi, Amoraic midrash) runs alongside the Sefaria search
+  const localRun = opts.local ? Promise.resolve().then(() => opts.local(consensusText(syn))).catch((e) => { opts.onError?.(`local ${e.message}`); return null; }) : Promise.resolve(null);
+  if (!phrases.length && !opts.local) return { phrases, home: [], parallels: [] };
   const total = phrases.length + 1;
   let done = 0;
   const tick = () => opts.onProgress?.(++done, total);
@@ -202,9 +243,19 @@ export async function findParallels(syn, opts = {}) {
     }
   }
   await worker();
-  if (results.every((r) => r === null)) throw new Error('sefaria-unreachable');
+  const localHits = (await localRun) || [];
+  if (phrases.length && results.every((r) => r === null) && !localHits.length) throw new Error('sefaria-unreachable');
 
   const cand = new Map(); // ref → candidate
+  // the Yerushalmi's discussion of a Mishnah that matched (its quote of the Mishnah is not evidence)
+  const onMishnah = (ref, heRef) => {
+    let c = cand.get(ref);
+    if (!c) {
+      c = { ref, heRef: (heRef || ref).replace(/א׳$/, 'ב׳'), path: 'Talmud/Yerushalmi', category: 'yerushalmi', phrases: new Set(), link: null, snippet: '' };
+      cand.set(ref, c);
+    }
+    c.onMishnah = true;
+  };
   results.forEach((hits, k) => {
     if (!hits) return;
     const seen = new Set();
@@ -214,6 +265,8 @@ export async function findParallels(syn, opts = {}) {
       seen.add(s.ref);
       // anthologies and commentaries quote the text: they must not be taken for it, nor offered as parallels
       if (LATE.test(s.ref) || / on /.test(s.ref)) continue;
+      const gem = yerushalmiGemara(s.ref);
+      if (gem) { onMishnah(gem, s.heRef); continue; }
       let c = cand.get(s.ref);
       if (!c) {
         c = { ref: s.ref, heRef: s.heRef || s.ref, path: s.path, category: categoryOf(s.path), phrases: new Set(), link: null, snippet: '' };
@@ -223,6 +276,18 @@ export async function findParallels(syn, opts = {}) {
       if (!c.snippet && s.exact) c.snippet = snippetAround(s.exact.replace(NIQQUD, ''), phrases[k]);
     }
   });
+
+  // local matches join the candidates (the raw words of the text stand for the forms they share)
+  const rawOf = new Map();
+  for (const w of consensusText(syn).split(' ')) { const n = normWord(w); if (n && !rawOf.has(n)) rawOf.set(n, w); }
+  for (const h of localHits) {
+    let c = cand.get(h.ref);
+    if (!c) {
+      c = { ref: h.ref, heRef: hebrewRef(h.he, h.ref), path: '', category: h.cat, phrases: new Set(), link: null, snippet: '' };
+      cand.set(h.ref, c);
+    }
+    if (!c.local || h.score > c.local.score) c.local = { score: h.score, shared: h.shared, cover: h.cover, words: h.words.map((w) => rawOf.get(w) || w) };
+  }
 
   // 3 · the source itself. A Bavli sugya runs over several amudim and a Mishnah passage over a chapter
   // or two, so hits are pooled over neighbouring sections; the best neighbourhood is the source.
@@ -243,8 +308,14 @@ export async function findParallels(syn, opts = {}) {
       best = { key: e.key, pooled: pooled.size, own: e.phrases.size };
     }
   }
-  const homeKey = best && best.pooled >= Math.max(2, Math.ceil(answered * 0.3)) ? best.key : null;
-  const homeSecs = new Set(homeKey ? [...sections.values()].filter((o) => o.phrases.size && near(homeKey, o.key)).map((o) => o.key) : []);
+  let homeKey = best && best.pooled >= Math.max(2, Math.ceil(answered * 0.3)) ? best.key : null;
+  // a Galilean text the search could not find for its spelling: the local matcher knows it
+  const strong = (c) => c.local && c.local.cover >= LOCAL_HOME.cover && c.local.shared >= LOCAL_HOME.shared;
+  if (!homeKey) {
+    const top = [...cand.values()].filter(strong).sort((a, b) => b.local.score - a.local.score)[0];
+    if (top) homeKey = sectionOf(top.ref);
+  }
+  const homeSecs = new Set(homeKey ? [...cand.values()].filter((c) => (c.phrases.size || strong(c)) && near(homeKey, sectionOf(c.ref))).map((c) => sectionOf(c.ref)) : []);
   if (homeKey) homeSecs.add(homeKey);
   const isHome = (c) => homeSecs.has(sectionOf(c.ref));
   const home = [...cand.values()].filter(isHome).sort((a, b) => b.phrases.size - a.phrases.size);
@@ -263,6 +334,8 @@ export async function findParallels(syn, opts = {}) {
         if (!HAZAL.includes(l.category) || !l.ref) continue;
         const w = LINK_WEIGHT[l.type || ''] ?? 0;
         if (!w) continue;
+        const gem = yerushalmiGemara(l.ref);
+        if (gem) { onMishnah(gem, l.sourceHeRef); continue; }
         let c = cand.get(l.ref);
         if (!c) {
           c = { ref: l.ref, heRef: l.sourceHeRef || l.ref, path: '', category: categoryOfLink(l), phrases: new Set(), link: null, snippet: '' };
@@ -280,8 +353,10 @@ export async function findParallels(syn, opts = {}) {
     if (isHome(c) || LATE.test(c.ref) || / on /.test(c.ref)) continue;
     const key = sectionOf(c.ref);
     let g = groups.get(key);
-    if (!g) { g = { key, members: [], phrases: new Set(), link: null, category: c.category, snippet: '' }; groups.set(key, g); }
+    if (!g) { g = { key, members: [], phrases: new Set(), link: null, local: null, category: c.category, snippet: '' }; groups.set(key, g); }
     g.members.push(c);
+    if (c.local && (!g.local || c.local.score > g.local.score)) g.local = c.local;
+    if (c.onMishnah) g.onMishnah = true;
     c.phrases.forEach((p) => g.phrases.add(p));
     if (c.link && (!g.link || c.link.weight > g.link.weight)) g.link = c.link;
     if (!g.snippet && c.snippet) g.snippet = c.snippet;
@@ -289,12 +364,14 @@ export async function findParallels(syn, opts = {}) {
   const out = [];
   for (const g of groups.values()) {
     const n = g.phrases.size;
-    const score = (n >= 2 ? n * 2 : n * 0.8) + (g.link ? g.link.weight : 0);
+    const score = (n >= 2 ? n * 2 : n * 0.8) + Math.max(g.link ? g.link.weight : 0, g.onMishnah ? ON_MISHNAH : 0) + localPoints(g.local);
     if (score < 1.5) continue; // one stray phrase is noise
     // shown ref: the member with most text evidence, then a linked one, then the scholarly edition
-    const best = [...g.members].sort((a, b) => b.phrases.size - a.phrases.size || !!b.link - !!a.link
+    const best = [...g.members].sort((a, b) => b.phrases.size - a.phrases.size || (b.local?.score || 0) - (a.local?.score || 0) || !!b.link - !!a.link
       || /\(/.test(b.ref) - /\(/.test(a.ref) || a.ref.length - b.ref.length)[0];
     out.push({ ref: best.ref, heRef: best.heRef, category: g.category, shared: n, of: answered, link: g.link, snippet: g.snippet,
+      words: localPoints(g.local) ? g.local.words : null,
+      onMishnah: !!g.onMishnah,
       score, url: refUrl(best.ref), more: g.members.length - 1 });
   }
   out.sort((a, b) => b.score - a.score || a.ref.localeCompare(b.ref));

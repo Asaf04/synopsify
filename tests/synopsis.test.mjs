@@ -247,3 +247,51 @@ test('Bavli: anthologies never taken for the source; mesorat hashas links count'
   assert.ok(refs.includes('Jerusalem Talmud Moed Katan 3:1:6'));
   assert.ok(!refs.some((x) => /Ein Yaakov|Bava Metzia/.test(x)));
 });
+
+// ---------- local matcher (Yerushalmi, Amoraic midrash) ----------
+import { normWord, normText } from '../src/lib/normalize.js';
+import { Corpus } from '../src/lib/localParallels.js';
+
+test('normalized forms ignore Galilean vs Babylonian spelling', () => {
+  const same = [['לאכול', 'לוכל'], ['ויתב', 'יתב'], ['שנים', 'שנין'], ['במערתא', 'במערתה'], ['פיתן', 'פתן'], ['מלכא', 'מלכה']];
+  for (const [a, b] of same) assert.equal(normWord(a), normWord(b), `${a} ~ ${b}`);
+  assert.notEqual(normWord('אבקולס'), normWord('זכריה'));
+  assert.equal(normWord('לא'), null);
+  assert.notEqual(normWord('שהכהנים'), normWord('הכהנים'), 'prefixes stay: stripping them merged too much');
+  assert.deepEqual(normText('אָמַר, רבי יוחנן!'), ['אמר', 'רבי', 'יוחנן'].map(normWord).filter(Boolean));
+});
+
+test('local matcher finds a retelling by shared rare words', () => {
+  const filler = (n) => Array.from({ length: n }, (_, i) => `מלה${'אבגדהוזחטיכלמנסעפצקרשת'[i % 22]}${'אבגדהוזחטי'[Math.floor(i / 22) % 10]}`).join(' ');
+  const seg = (s) => normText(s).join(' ');
+  const data = { books: [
+    { t: 'Eikhah Rabbah', he: 'איכה רבה', cat: 'midrash', segs: [
+      ['4:3', seg('ההוא גברא דהוה רחמיה קמצא ובעל דבביה בר קמצא עבד סעודתא אמר ליה לשמעיה זיל אייתי לי קמצא ' + filler(5))],
+      ['4:4', seg('אמר רבי זכריה בן אבקולס ענוותנותו של רבי זכריה החריבה את ביתנו ' + filler(8))],
+    ] },
+    { t: 'Jerusalem Talmud Berakhot', he: 'תלמוד ירושלמי ברכות', cat: 'yerushalmi', segs: Array.from({ length: 60 }, (_, i) => [`1:${i + 1}`, seg(filler(40))]) },
+  ] };
+  const c = new Corpus(data);
+  const bavli = 'אקמצא ובר קמצא חרוב ירושלים דההוא גברא דרחמיה קמצא ובעל דבביה בר קמצא עבד סעודתא אמ\' ליה לשמעיה זיל אייתי לי קמצא אזל אייתי ליה בר קמצא';
+  const hits = c.match(bavli);
+  assert.equal(hits[0].ref, 'Eikhah Rabbah 4:3');
+  assert.ok(hits[0].shared >= 6, `shared ${hits[0].shared}`);
+  assert.ok(!hits.some((h) => h.ref.startsWith('Jerusalem')), 'no chance matches in unrelated text');
+});
+
+import { yerushalmiGemara } from '../src/lib/parallels.js';
+test('a Yerushalmi parallel is its discussion, never the Mishnah it quotes', () => {
+  assert.equal(yerushalmiGemara('Jerusalem Talmud Nedarim 10:1:1'), 'Jerusalem Talmud Nedarim 10:1:2');
+  assert.equal(yerushalmiGemara('Jerusalem Talmud Nedarim 10:1:1-4'), 'Jerusalem Talmud Nedarim 10:1:2-4');
+  assert.equal(yerushalmiGemara('Jerusalem Talmud Nedarim 10:1:3'), null);
+  assert.equal(yerushalmiGemara('Mishnah Nedarim 10:1'), null);
+  const seg = (s) => normText(s).join(' ');
+  const mishnah = 'נערה המאורסה אביה ובעלה מפירין נדריה הפר האב ולא הפר הבעל לא הפר הבעל והפר האב אינו מופר';
+  const c = new Corpus({ books: [{ t: 'Jerusalem Talmud Nedarim', he: 'תלמוד ירושלמי נדרים', cat: 'yerushalmi', segs: [
+    ['10:1:1', seg(mishnah)],
+    ['10:1:2', seg('הלכה מניין שאביה ובעלה מפירין נדריה ' + mishnah.slice(30))],
+  ] }] });
+  const refs = c.match(mishnah, { maxDf: 1, minShared: 3 }).map((h) => h.ref);
+  assert.ok(!refs.includes('Jerusalem Talmud Nedarim 10:1:1'), refs.join());
+  assert.ok(refs.includes('Jerusalem Talmud Nedarim 10:1:2'), refs.join());
+});

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useI18n } from './I18n.jsx';
 import { parsePasted } from '../lib/input.js';
 import { EXAMPLE, EXAMPLE_TITLE } from '../lib/example.js';
@@ -13,7 +13,7 @@ export default function WitnessInput({ witnesses, setWitnesses, setParallels, ti
   const [bulk, setBulk] = useState('');
   const [skipped, setSkipped] = useState([]);
 
-  const apply = (text) => {
+  const apply = (text, { show = true } = {}) => {
     const result = parsePasted(text, 'משנה');
     const parsed = result.witnesses;
     if (!parsed.length) return;
@@ -21,7 +21,26 @@ export default function WitnessInput({ witnesses, setWitnesses, setParallels, ti
     // texts under a "מקבילות" heading go to the parallels panel, not to the witnesses
     setWitnesses(withIds(parsed.filter((w) => w.role !== 'parallel')));
     setParallels(withIds(parsed.filter((w) => w.role === 'parallel')));
-    setMode('cards');
+    if (show) setMode('cards');
+  };
+  // The pasted text is split into witnesses as it arrives: at once on paste, and after a pause in
+  // typing (without leaving the box, so typing is not interrupted).
+  const typing = useRef(0);
+  useEffect(() => () => clearTimeout(typing.current), []);
+  const onBulkChange = (value) => {
+    setBulk(value);
+    clearTimeout(typing.current);
+    if (value.trim()) typing.current = setTimeout(() => apply(value, { show: false }), 900);
+  };
+  const onBulkPaste = (e) => {
+    const el = e.target;
+    const pasted = e.clipboardData.getData('text');
+    if (!pasted.trim()) return;
+    e.preventDefault();
+    const value = el.value.slice(0, el.selectionStart) + pasted + el.value.slice(el.selectionEnd);
+    clearTimeout(typing.current);
+    setBulk(value);
+    apply(value);
   };
   const update = (id, patch) => setWitnesses((ws) => ws.map((w) => (w.id === id ? { ...w, ...patch } : w)));
   const remove = (id) => setWitnesses((ws) => ws.filter((w) => w.id !== id));
@@ -54,11 +73,9 @@ export default function WitnessInput({ witnesses, setWitnesses, setParallels, ti
       {mode === 'bulk' ? (
         <div className="tab-panel">
           <textarea id="bulk" className="bulk-paste" dir="rtl" lang="he" rows={12} value={bulk}
-                    placeholder={t('bulk_placeholder')} onChange={(e) => setBulk(e.target.value)}
-                    aria-label={t('mode_bulk')} />
-          <div className="toolbar">
-            <button type="button" className="btn btn-primary" disabled={!bulk.trim()} onClick={() => apply(bulk)}>{t('bulk_apply')}</button>
-          </div>
+                    placeholder={t('bulk_placeholder')} onChange={(e) => onBulkChange(e.target.value)}
+                    onPaste={onBulkPaste} aria-label={t('mode_bulk')} />
+          <p className="panel-hint">{t('bulk_auto')}</p>
         </div>
       ) : (
         <div className="tab-panel">

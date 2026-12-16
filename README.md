@@ -39,6 +39,16 @@ notation (`[ ]`, `( )`, `<...>`, `..`, `?x?`, geresh abbreviations, final punctu
   other passages are ranked by shared phrases and links. Medieval anthologies and commentaries are left
   out. Any suggestion can be added as a parallel (Sefaria's printed text). The search sends those
   phrases to Sefaria, one request at a time, and runs straight from the browser with no server.
+  Sefaria's search needs exact spelling, which Galilean texts rarely share with Babylonian or
+  Mishnaic witnesses (לוכל/לאכול, שנין/שנים, במערתא/במערתה). So the Yerushalmi, the Tannaitic midrashim (Mekhilta, Sifra, Sifrei) and the
+  Amoraic midrashim (Bereshit, Vayikra and Eikhah Rabbah, Pesikta deRav Kahana) are also matched in the browser: [`public/corpus/corpus.json`](public/corpus/corpus.json)
+  holds their words reduced to spelling-blind forms ([`src/lib/normalize.js`](src/lib/normalize.js)), and
+  passages are scored by the rare words they share with a stretch of the text
+  ([`src/lib/localParallels.js`](src/lib/localParallels.js)). The file (1.7 MB compressed) is loaded once,
+  in a worker, and matching takes milliseconds. A Yerushalmi parallel is always its own discussion: the
+  Mishnah that opens each halakha is never offered, and a hit on it points to the gemara that follows. It is built by `node scripts/build-corpus.mjs` from the
+  most openly licensed Sefaria edition of each book; editions and licences are listed in
+  [`public/corpus/SOURCES.md`](public/corpus/SOURCES.md).
 * **Excel export.** The same workbook as the `synoptic-edition` skill's `synopsis.py`: mirrored
   right-to-left columns, variant/absent/lacuna shading, unit borders, deviating sigla, legend, and
   sheets for units, variants, transcriptions and parallels.
