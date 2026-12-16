@@ -124,3 +124,26 @@ test('variant list and Excel workbook', async () => {
   assert.equal(row.join(' '), syn.witnesses[0].source);
   assert.equal(ws.getCell(5, N + 1).value, fx.witnesses[0].name);
 });
+
+test('parser: a working document with links, page labels and empty sigla', () => {
+  const long = (w) => `${w} נערה המאורסה אביה ובעלה מפירין נדריה הפר האב ולא הפר הבעל הפר הבעל ולא הפר האב אינו מופר`;
+  const doc = [
+    'משנה - כתבי יד שלמים', '',
+    '483 - דה רוסי 138', '', '<https://www.nli.org.il/he/discover/manuscripts/x>', '', 'עמוד 138', '   ', '', long('פרק י\''), '',
+    '7903', '',
+    '8182 - Biblioteque nationale de France Heb. 364', 'https://gallica.bnf.fr/ark:/12148/x', 'P. 211v', '', long(''), '',
+    'משנה - פרגמנטים', '1707 CUL T-S E 1.87-88', long('<...>'), '', long('ב'), '',
+    'ירושלמי', '7319 (ליידן)', '', 'בבלי', 'מינכן 95', '', long(''), '',
+    'Parma, AS: Fr. ebr. 11', '\\', '', long(''),
+  ].join('\n');
+  const { witnesses, skipped } = parsePasted(doc);
+  assert.deepEqual(witnesses.map((w) => [w.name, w.group]), [
+    ['483 - דה רוסי 138', 'משנה - כתבי יד שלמים'],
+    ['8182 - Biblioteque nationale de France Heb. 364', 'משנה - כתבי יד שלמים'],
+    ['1707 CUL T-S E 1.87-88', 'משנה - פרגמנטים'],
+    ['מינכן 95', 'בבלי'],
+    ['Parma, AS: Fr. ebr. 11', 'בבלי'],
+  ]);
+  assert.equal(witnesses[2].text.split('\n').length, 2); // two paragraphs of one fragment
+  assert.deepEqual(skipped, ['7903', '7319 (ליידן)']);
+});

@@ -11,10 +11,13 @@ export default function WitnessInput({ witnesses, setWitnesses, title, setTitle 
   const { t } = useI18n();
   const [mode, setMode] = useState(witnesses.length ? 'cards' : 'bulk');
   const [bulk, setBulk] = useState('');
+  const [skipped, setSkipped] = useState([]);
 
   const apply = (text) => {
-    const parsed = parsePasted(text, 'משנה').witnesses;
+    const result = parsePasted(text, 'משנה');
+    const parsed = result.witnesses;
     if (!parsed.length) return;
+    setSkipped(result.skipped || []);
     setWitnesses(withIds(parsed));
     setMode('cards');
   };
@@ -32,7 +35,7 @@ export default function WitnessInput({ witnesses, setWitnesses, title, setTitle 
         <h2 className="panel-title" id="input-title" tabIndex={-1}>{t('input_title')}</h2>
         <div className="button-row">
           <button type="button" className="btn btn-secondary" onClick={() => { setTitle(EXAMPLE_TITLE); apply(EXAMPLE); }}>{t('example_btn')}</button>
-          <button type="button" className="btn btn-ghost" onClick={() => { setWitnesses([]); setBulk(''); setTitle(''); setMode('bulk'); }}>{t('clear_btn')}</button>
+          <button type="button" className="btn btn-ghost" onClick={() => { setWitnesses([]); setBulk(''); setTitle(''); setSkipped([]); setMode('bulk'); }}>{t('clear_btn')}</button>
         </div>
       </div>
       <p className="panel-hint">{t('input_hint')}</p>
@@ -58,6 +61,9 @@ export default function WitnessInput({ witnesses, setWitnesses, title, setTitle 
         </div>
       ) : (
         <div className="tab-panel">
+          {skipped.length > 0 && (
+            <p className="notice">{t('skipped_labels', { n: skipped.length })} <span dir="auto">{skipped.join(' · ')}</span></p>
+          )}
           <ol className="witness-list">
             {aligned.map((w, k) => (
               <WitnessCard key={w.id} w={w} isBase={k === 0} update={update} remove={remove} makeBase={makeBase} t={t} />

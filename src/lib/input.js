@@ -21,7 +21,10 @@ function looksLikeName(line) {
  * @returns {{ witnesses: {name:string, group:string, text:string, role:'witness'|'parallel'}[] }}
  */
 export function parsePasted(text, defaultGroup = 'משנה') {
-  const lines = text.replace(/\r\n?/g, '\n').split('\n').map((l) => l.replace(/[\u200e\u200f\u202a-\u202e]/g, '').trim());
+  const lines = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n')
+    .map((l) => l.replace(/[\u200b-\u200f\u202a-\u202e\u00a0]/g, ' ').trim());
+  // A working document (whole paragraphs of transcription) is read line by line, by what each line is.
+  if (lines.some((l) => wordCount(l) >= LONG_TEXT)) return parseWorkingDoc(lines, defaultGroup);
   // Blocks separated by blank lines are the main structure; without blank lines fall back to lines.
   const blocks = [];
   let cur = [];
@@ -69,6 +72,73 @@ export function parsePasted(text, defaultGroup = 'משנה') {
   return { witnesses: out.filter((w) => w.text).map((w, k) => ({ ...w, name: w.name || `עד ${k + 1}` })) };
 }
 
+const LONG_TEXT = 12;      // a line this long is certainly transcription
+const TEXT_WORDS = 8;      // in a working document, a line of this many words is text
+const wordCount = (l) => (l ? l.split(/\s+/).length : 0);
+// Lines that are neither a name nor text: links, page/folio labels, stray symbols.
+const JUNK = [
+  /https?:\/\/|www\.|^<https?/i,
+  /^(עמוד|עמודים|עמ['׳]?|דף|p\.|pp\.|page|fol\.|f\.)\s*[\w'׳"״.,:–-]*$/i,
+  /^[\\|/\-–—.·*_~=#>]+$/,
+];
+// Headings that set the group of the witnesses below them.
+const HEADING = /(משנה|בבלי|ירושלמי|תוספתא|ספרא|ספרי|מכילתא|מדרש|פרגמנטים|קטעים|קטעי גניזה|כתבי יד|כתבי-יד|דפוסים|מקבילות|mishnah|bavli|yerushalmi|tosefta|fragments|manuscripts|parallels)/i;
+/** Share of words that contain Hebrew letters or lacuna marks (transcription), not shelfmarks. */
+const hebrewShare = (l) => {
+  const w = l.split(/\s+/);
+  return w.filter((x) => /[\u05d0-\u05ea<>]/.test(x)).length / w.length;
+};
+const isJunk = (l) => JUNK.some((r) => r.test(l));
+const isHeading = (l) => HEADING.test(l) && !/\d/.test(l) && wordCount(l) <= 5;
+
+/**
+ * Lines of a working document: long lines are transcription; the short lines before a text are
+ * labels — headings set the group, the last other label names the witness, and labels with no text
+ * after them (sigla of witnesses not yet transcribed) are reported as skipped. Text paragraphs with
+ * no new label in between belong to the same witness.
+ */
+function parseWorkingDoc(lines, defaultGroup) {
+  const out = [];
+  const skipped = [];
+  let group = defaultGroup;
+  let role = 'witness';
+  let labels = [];
+  let cur = null;
+  let prevText = false;
+  for (const line of lines) {
+    if (!line) { prevText = false; continue; }
+    if (isJunk(line)) continue;
+    const isText = (wordCount(line) >= TEXT_WORDS && hebrewShare(line) >= 0.6) || (prevText && cur);
+    if (!isText) {
+      labels.push(line);
+      prevText = false;
+      continue;
+    }
+    if (labels.length) {
+      let name = '';
+      for (const l of labels) {
+        if (PARALLELS.test(l)) { role = 'parallel'; continue; }
+        if (isHeading(l)) { group = l.replace(/[:.]$/, ''); if (/מקבילות|parallels/i.test(l)) role = 'parallel'; continue; }
+        if (name) skipped.push(name);
+        name = l;
+      }
+      labels = [];
+      if (name || !cur) {
+        cur = { name: name || '', group, role, lines: [] };
+        out.push(cur);
+      }
+    }
+    if (!cur) { cur = { name: '', group, role, lines: [] }; out.push(cur); }
+    cur.lines.push(line);
+    prevText = true;
+  }
+  for (const l of labels) if (!isHeading(l) && !PARALLELS.test(l)) skipped.push(l);
+  return {
+    witnesses: out.map((w, k) => ({ name: w.name || `עד ${k + 1}`, group: w.group, role: w.role, text: w.lines.join('\n') })),
+    skipped,
+  };
+}
+
 function parseByLines(lines, defaultGroup) {
   const out = [];
   let group = defaultGroup;
@@ -110,11 +180,12 @@ export function autoSiglum(name, taken = new Set()) {
   const shelf = /\b([A-Z]{1,3}\d+[a-z]?)\b/.exec(name);                 // G14, P2…
   if (shelf) base = shelf[1];
   else {
-    const words = clean.split(/\s+/).filter((w) => !/^(כי|כתב|יד|קטע|ms|ms\.)$/i.test(w));
+    // skip catalogue numbers, separators and generic words: "7326 BUDAPEST A 50" → B
+    const words = clean.split(/\s+/).filter((w) => /[A-Za-z\u05d0-\u05ea]/.test(w) && !/^(כי|כתב|יד|קטע|גניזה|ms|ms\.)$/i.test(w));
     base = (words[0] || clean || '?')[0];
   }
   let s = base, k = 2;
-  const words = clean.split(/\s+/);
+  const words = clean.split(/\s+/).filter((w) => /[A-Za-z\u05d0-\u05ea]/.test(w));
   while (taken.has(s)) {
     // try adding the first letter of the next word, then a number
     s = words[k - 1] ? base + words[k - 1][0] : base + k;

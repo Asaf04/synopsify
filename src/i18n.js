@@ -9,7 +9,7 @@ export const STRINGS = {
     skip_link: 'דילוג לתיבת התעתיקים',
 
     input_title: 'עדי הנוסח',
-    input_hint: 'שם העד בשורה אחת, והטקסט בשורות שאחריה. העד הראשון הוא בסיס היישור. כותרת כמו "בבלי" לפני עדים קובעת את הקבוצה שלהם; "מקבילות" מניחה את מה שאחריה בצד.',
+    input_hint: 'אפשר להדביק את מסמך העבודה כמו שהוא (קישורים ומספרי עמודים מסוננים). שם העד בשורה אחת, והטקסט בשורות שאחריה. העד הראשון הוא בסיס היישור. כותרת כמו "בבלי" לפני עדים קובעת את הקבוצה שלהם; "מקבילות" מניחה את מה שאחריה בצד.',
     bulk_placeholder: 'כ"י קאופמן\nמאימתי קורין את שמע בערבית…\n\nכ"י פרמא\nמאמתי קורין את שמע בערבים…',
     bulk_apply: 'פיצול לעדים',
     example_btn: 'טעינת דוגמה',
@@ -26,6 +26,7 @@ export const STRINGS = {
     add_witness: 'הוספת עד',
     new_witness: 'עד חדש',
     parallels_title: 'מקבילות (לא מיושרות)',
+    skipped_labels: '{n} שורות כותרת בלי טקסט אחריהן לא נכללו:',
     title_label: 'כותרת המהדורה',
     title_placeholder: 'למשל: תוספתא ברכות א, א–ד',
 
@@ -87,7 +88,7 @@ export const STRINGS = {
     skip_link: 'Skip to the transcriptions',
 
     input_title: 'Witnesses',
-    input_hint: 'The witness name on one line, its text on the following lines. The first witness is the base of the alignment. A heading such as "בבלי" before witnesses sets their group; "מקבילות" sets what follows aside.',
+    input_hint: 'You can paste your working document as is (links and page numbers are filtered out). The witness name on one line, its text on the following lines. The first witness is the base of the alignment. A heading such as "בבלי" before witnesses sets their group; "מקבילות" sets what follows aside.',
     bulk_placeholder: 'Kaufmann A 50\nמאימתי קורין את שמע בערבית…\n\nParma 3173\nמאמתי קורין את שמע בערבים…',
     bulk_apply: 'Split into witnesses',
     example_btn: 'Load example',
@@ -104,6 +105,7 @@ export const STRINGS = {
     add_witness: 'Add witness',
     new_witness: 'New witness',
     parallels_title: 'Parallels (not aligned)',
+    skipped_labels: '{n} label lines with no text after them were left out:',
     title_label: 'Edition title',
     title_placeholder: 'e.g. Tosefta Berakhot 1:1–4',
 
