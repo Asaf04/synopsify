@@ -33,6 +33,12 @@ notation (`[ ]`, `( )`, `<...>`, `..`, `?x?`, geresh abbreviations, final punctu
   `שנ'`, `מעשה`…). Click a slot number to add or remove a boundary.
 * **Manual correction.** Click a word, then use the arrow keys to move it into an adjacent empty slot.
 * **Views.** Word synopsis, text by unit, list of variants against the base, transcriptions verbatim.
+* **Possible parallels.** Once a synopsis is built, a few four-word phrases from the witnesses' majority
+  reading are searched on [Sefaria](https://www.sefaria.org) (Mishnah, Tosefta, Talmud, Midrash). The
+  passage most phrases hit is taken as the text itself, Sefaria's curated links for it are added, and the
+  other passages are ranked by shared phrases and links. Medieval anthologies and commentaries are left
+  out. Any suggestion can be added as a parallel (Sefaria's printed text). The search sends those
+  phrases to Sefaria, one request at a time, and runs straight from the browser with no server.
 * **Excel export.** The same workbook as the `synoptic-edition` skill's `synopsis.py`: mirrored
   right-to-left columns, variant/absent/lacuna shading, unit borders, deviating sigla, legend, and
   sheets for units, variants, transcriptions and parallels.

@@ -1,19 +1,22 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from './components/I18n.jsx';
 import Header from './components/Header.jsx';
 import Footer from './components/Footer.jsx';
 import Toast from './components/Toast.jsx';
 import Logo from './components/Logo.jsx';
 import WitnessInput from './components/WitnessInput.jsx';
+import ParallelsPanel from './components/ParallelsPanel.jsx';
 import { WordSynopsis, Legend, UnitsView, VariantsView, SourcesView } from './components/SynopsisViews.jsx';
 import { DownloadIcon } from './components/Icons.jsx';
 import { toggleBoundary, nudge, finish } from './lib/synopsis.js';
+import { singleWitness } from './lib/parallels.js';
 
 const DEBOUNCE_MS = 500;
 
 export default function App() {
   const { t } = useI18n();
   const [witnesses, setWitnesses] = useState([]);
+  const [parallels, setParallels] = useState([]);
   const [title, setTitle] = useState('');
   const [syn, setSyn] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -25,6 +28,9 @@ export default function App() {
   const reqId = useRef(0);
 
   const aligned = witnesses.filter((w) => w.role !== 'parallel' && w.text.trim());
+  // with a single witness there is no synopsis yet, but its text can already be searched for parallels
+  const lone = aligned.length === 1 ? aligned[0].text : null;
+  const loneSyn = useMemo(() => (lone ? singleWitness(lone) : null), [lone]);
 
   // Re-align whenever the witnesses change (debounced, in a worker).
   useEffect(() => {
@@ -81,7 +87,7 @@ export default function App() {
   const exportXlsx = async () => {
     try {
       const { downloadXlsx } = await import('./lib/xlsx.js');
-      await downloadXlsx({ ...syn, title }, witnesses);
+      await downloadXlsx({ ...syn, title }, [...witnesses, ...parallels]);
       setToast({ id: Date.now(), text: t('exported') });
     } catch (err) {
       setToast({ id: Date.now(), text: String(err?.message || err), kind: 'error' });
@@ -96,7 +102,7 @@ export default function App() {
       <Header />
       <main>
         <div className="wrap">
-          <WitnessInput witnesses={witnesses} setWitnesses={setWitnesses} title={title} setTitle={setTitle} />
+          <WitnessInput witnesses={witnesses} setWitnesses={setWitnesses} setParallels={setParallels} title={title} setTitle={setTitle} />
         </div>
         <div className="wrap wrap--wide">
           <section className="panel results" aria-labelledby="results-title" aria-busy={busy}>
@@ -153,6 +159,10 @@ export default function App() {
               </>
             )}
           </section>
+        </div>
+        <div className="wrap">
+          <ParallelsPanel syn={syn || loneSyn} parallels={parallels} setParallels={setParallels}
+            onToast={(text, kind) => setToast({ id: Date.now(), text, kind })} />
         </div>
       </main>
       <Footer />

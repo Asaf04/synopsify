@@ -7,7 +7,7 @@ let nextId = 1;
 export const withIds = (list) => list.map((w) => ({ id: nextId++, siglum: '', ...w }));
 
 /** Paste-all box + editable witness cards. `witnesses[0]` is the base. */
-export default function WitnessInput({ witnesses, setWitnesses, title, setTitle }) {
+export default function WitnessInput({ witnesses, setWitnesses, setParallels, title, setTitle }) {
   const { t } = useI18n();
   const [mode, setMode] = useState(witnesses.length ? 'cards' : 'bulk');
   const [bulk, setBulk] = useState('');
@@ -18,7 +18,9 @@ export default function WitnessInput({ witnesses, setWitnesses, title, setTitle 
     const parsed = result.witnesses;
     if (!parsed.length) return;
     setSkipped(result.skipped || []);
-    setWitnesses(withIds(parsed));
+    // texts under a "מקבילות" heading go to the parallels panel, not to the witnesses
+    setWitnesses(withIds(parsed.filter((w) => w.role !== 'parallel')));
+    setParallels(withIds(parsed.filter((w) => w.role === 'parallel')));
     setMode('cards');
   };
   const update = (id, patch) => setWitnesses((ws) => ws.map((w) => (w.id === id ? { ...w, ...patch } : w)));
@@ -26,8 +28,7 @@ export default function WitnessInput({ witnesses, setWitnesses, title, setTitle 
   const makeBase = (id) => setWitnesses((ws) => [ws.find((w) => w.id === id), ...ws.filter((w) => w.id !== id)]);
   const add = () => setWitnesses((ws) => [...ws, ...withIds([{ name: t('new_witness'), group: ws.at(-1)?.group || 'משנה', role: 'witness', text: '' }])]);
 
-  const aligned = witnesses.filter((w) => w.role !== 'parallel');
-  const parallels = witnesses.filter((w) => w.role === 'parallel');
+  const aligned = witnesses;
 
   return (
     <section className="panel" aria-labelledby="input-title">
@@ -35,7 +36,7 @@ export default function WitnessInput({ witnesses, setWitnesses, title, setTitle 
         <h2 className="panel-title" id="input-title" tabIndex={-1}>{t('input_title')}</h2>
         <div className="button-row">
           <button type="button" className="btn btn-secondary" onClick={() => { setTitle(EXAMPLE_TITLE); apply(EXAMPLE); }}>{t('example_btn')}</button>
-          <button type="button" className="btn btn-ghost" onClick={() => { setWitnesses([]); setBulk(''); setTitle(''); setSkipped([]); setMode('bulk'); }}>{t('clear_btn')}</button>
+          <button type="button" className="btn btn-ghost" onClick={() => { setWitnesses([]); setParallels([]); setBulk(''); setTitle(''); setSkipped([]); setMode('bulk'); }}>{t('clear_btn')}</button>
         </div>
       </div>
       <p className="panel-hint">{t('input_hint')}</p>
@@ -70,14 +71,6 @@ export default function WitnessInput({ witnesses, setWitnesses, title, setTitle 
             ))}
           </ol>
           <button type="button" className="btn btn-secondary add-witness" onClick={add}>+ {t('add_witness')}</button>
-          {parallels.length > 0 && (
-            <>
-              <h3 className="field-label">{t('parallels_title')}</h3>
-              <ol className="witness-list">
-                {parallels.map((w) => <WitnessCard key={w.id} w={w} update={update} remove={remove} t={t} />)}
-              </ol>
-            </>
-          )}
         </div>
       )}
     </section>
@@ -91,12 +84,10 @@ function WitnessCard({ w, isBase, update, remove, makeBase, t }) {
         <input className="witness-name" dir="rtl" value={w.name} aria-label={t('witness_name')} onChange={(e) => update(w.id, { name: e.target.value })} />
         <input className="witness-siglum" dir="auto" value={w.siglum} placeholder={t('witness_siglum')} aria-label={t('witness_siglum')} onChange={(e) => update(w.id, { siglum: e.target.value })} />
         <input className="witness-group" dir="rtl" value={w.group} aria-label={t('witness_group')} onChange={(e) => update(w.id, { group: e.target.value })} />
-        {makeBase && (
-          <label className="witness-base">
-            <input type="radio" name="base" checked={!!isBase} onChange={() => makeBase(w.id)} />
-            {t('witness_base')}
-          </label>
-        )}
+        <label className="witness-base">
+          <input type="radio" name="base" checked={!!isBase} onChange={() => makeBase(w.id)} />
+          {t('witness_base')}
+        </label>
         <button type="button" className="btn btn-icon" aria-label={t('witness_remove', { name: w.name })} onClick={() => remove(w.id)}>×</button>
       </div>
       <textarea className="witness-text" dir="rtl" lang="he" rows={3} value={w.text} aria-label={`${t('witness_text')}: ${w.name}`}

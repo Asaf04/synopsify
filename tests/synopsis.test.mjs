@@ -147,3 +147,63 @@ test('parser: a working document with links, page labels and empty sigla', () =>
   assert.equal(witnesses[2].text.split('\n').length, 2); // two paragraphs of one fragment
   assert.deepEqual(skipped, ['7903', '7319 (ליידן)']);
 });
+
+// ---------- possible parallels (Sefaria), offline with a fake fetch ----------
+import { queryPhrases, findParallels, sectionOf, workRef, singleWitness } from '../src/lib/parallels.js';
+
+test('query phrases come from the majority reading', () => {
+  const fx = loadFixtures()[0];
+  const syn = buildSynopsis(fx.witnesses.map((w) => ({ name: w.name, text: w.source })));
+  const ph = queryPhrases(syn);
+  assert.ok(ph.length >= 5 && ph.length <= 8, `got ${ph.length}`);
+  for (const p of ph) {
+    const w = p.split(' ');
+    assert.equal(w.length, 4);
+    assert.ok(w.every((x) => /^[\u05d0-\u05ea]{2,}$/.test(x)), p);
+    assert.ok(w.every((x, i) => !i || !x.startsWith(w[i - 1])), `cut-off word in ${p}`);
+  }
+});
+
+test('refs: editions merge, sections group', () => {
+  assert.equal(workRef('Tosefta Berakhot (Lieberman) 1:1'), 'Tosefta Berakhot 1:1');
+  assert.equal(sectionOf('Tosefta Berakhot (Lieberman) 1:1'), 'Tosefta Berakhot 1');
+  assert.equal(sectionOf('Berakhot 2b:8'), 'Berakhot 2b');
+  assert.equal(sectionOf('Jerusalem Talmud Berakhot 1:1:2'), 'Jerusalem Talmud Berakhot 1:1');
+});
+
+test('parallels: source identified, links and shared phrases ranked, late works dropped', async () => {
+  const hit = (ref, path) => ({ _source: { ref, heRef: ref, path, exact: 'משעה שבני אדם נכנסין לאכול פתן' } });
+  const searches = {
+    0: [hit('Tosefta Berakhot (Lieberman) 1:1', 'Tosefta/Seder Zeraim/Tosefta Berakhot'), hit('Berakhot 2b:8', 'Talmud/Bavli/Seder Zeraim/Berakhot'), hit('Yalkut Shimoni on Torah 1:1', 'Midrash/Aggadah/Yalkut Shimoni on Torah')],
+    1: [hit('Tosefta Berakhot 1:1', 'Tosefta/Seder Zeraim/Tosefta Berakhot'), hit('Berakhot 2b:5', 'Talmud/Bavli/Seder Zeraim/Berakhot'), hit('Tosefta Kifshutah on Berakhot 1:1:1', 'Tosefta/Commentary')],
+    2: [hit('Tosefta Berakhot (Lieberman) 1:2', 'Tosefta/Seder Zeraim/Tosefta Berakhot')],
+    3: [],
+  };
+  const calls = [];
+  const fakeFetch = async (url, init) => {
+    calls.push(url);
+    if (url.endsWith('/api/search-wrapper')) {
+      const k = PH.indexOf(JSON.parse(init.body).query);
+      return { ok: true, json: async () => ({ hits: { hits: searches[k] || [] } }) };
+    }
+    return { ok: true, json: async () => ({ links: [
+      { category: 'Mishnah', type: 'related', ref: 'Mishnah Berakhot 1:1', sourceHeRef: 'משנה ברכות א׳:א׳' },
+      { category: 'Commentary', type: 'commentary', ref: 'Minchat Bikkurim on Tosefta Berakhot 1:1' },
+    ] }) };
+  };
+  const PH = ['א ב ג ד', 'ה ו ז ח', 'ט י כ ל', 'מ נ ס ע'];
+  const r = await findParallels({ N: 0, slots: [] }, { phrases: PH, fetch: fakeFetch, gap: 0 });
+  assert.equal(sectionOf(r.home[0].ref), 'Tosefta Berakhot 1');
+  const refs = r.parallels.map((p) => p.ref);
+  assert.equal(sectionOf(refs[0]), 'Berakhot 2b', 'two shared phrases rank first');
+  assert.equal(r.parallels[0].shared, 2);
+  assert.ok(refs.includes('Mishnah Berakhot 1:1'), 'Sefaria link added');
+  assert.ok(!refs.some((x) => /Yalkut|Kifshutah|Minchat|Tosefta Berakhot/.test(x)), refs.join(', '));
+  assert.equal(calls.filter((u) => u.endsWith('/api/search-wrapper')).length, 4);
+});
+
+test('one witness is enough to search for parallels', () => {
+  const ph = queryPhrases(singleWitness(loadFixtures()[0].witnesses[0].source));
+  assert.ok(ph.length >= 5, `got ${ph.length}`);
+  assert.ok(ph.every((p) => p.split(' ').length === 4));
+});
