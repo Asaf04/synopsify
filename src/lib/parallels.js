@@ -12,10 +12,17 @@ import { clean, isLacuna, isAbbrev } from './hebrew.js';
 
 export const SEFARIA = 'https://www.sefaria.org';
 export const HAZAL = ['Mishnah', 'Tosefta', 'Talmud', 'Midrash'];
-const LINK_WEIGHT = { related: 3, 'related passage': 3, 'mishnah in talmud': 2.5, quotation: 1.5, '': 1 };
+// 'mesorat hashas' is Sefaria's מסורת הש"ס: the main record of parallels between sugyot
+const LINK_WEIGHT = { related: 3, 'related passage': 3, 'mesorat hashas': 2.5, 'mishnah in talmud': 2.5, quotation: 1.5, '': 1 };
 // medieval anthologies and collections: they quote ספרות חז"ל rather than being it
 const LATE = /^(Ein Yaakov|Yalkut|Midrash HaGadol|Lekach Tov|Sekhel Tov|Bereshit Rabbati|Midrash Aggadah|Pesikta Zutarta|Otzar Midrashim|Torah Shelemah)/;
-const STOP = new Set(['את', 'של', 'על', 'אם', 'לא', 'הוא', 'היא', 'הן', 'הם', 'זה', 'זו', 'כל', 'אין', 'או', 'אלא', 'מן', 'עד', 'כי', 'אף', 'גם']);
+const STOP = new Set([
+  'את', 'של', 'על', 'אם', 'לא', 'הוא', 'היא', 'הן', 'הם', 'זה', 'זו', 'כל', 'אין', 'או', 'אלא', 'מן', 'עד', 'כי', 'אף', 'גם',
+  // the formulae of rabbinic discourse, Hebrew and Aramaic: they occur in thousands of passages
+  'אמר', 'ואמר', 'אמרו', 'אמרה', 'אמרי', 'דאמר', 'אומר', 'אומרים', 'רבי', 'רב', 'רבן', 'רבא', 'דברי', 'בן', 'בר',
+  'ליה', 'להו', 'לה', 'ליה', 'מאי', 'הכא', 'התם', 'איכא', 'איתמר', 'תניא', 'דתניא', 'ותניא', 'תנן', 'תנו', 'רבנן', 'תא', 'שמע',
+  'קא', 'נמי', 'הא', 'והא', 'אי', 'אלמא', 'מיתיבי', 'היכי', 'דמי', 'טעמא', 'משום', 'דהא', 'האי', 'ההוא', 'אית', 'לית', 'הכי',
+]);
 
 const NIQQUD = /[֑-ׇ]/g;
 const plain = (t) => t.replace(NIQQUD, '').replace(/[[\](){}?<>|]/g, '').replace(/[.:,;׃]+$/, '');
@@ -31,12 +38,13 @@ export function consensus(syn) {
   const out = [];
   for (let i = 0; i < syn.N; i++) {
     const counts = new Map();
-    let present = 0;
+    let present = 0, shorthand = 0;
     for (const row of syn.slots) {
       const t = row[i];
       if (t == null) continue;
       present++;
-      if (isLacuna(t) || isAbbrev(t) || /["״]/.test(t)) continue;
+      // abbreviations (א"ר, אמ') and lacunae have no searchable spelling
+      if (isLacuna(t) || isAbbrev(t) || /["״׳']/.test(t)) { shorthand++; continue; }
       const p = plain(t);
       if (!/^[א-ת]{2,}$/.test(p)) continue;
       const key = clean(p);
@@ -46,8 +54,11 @@ export function consensus(syn) {
     }
     let best = null;
     for (const e of counts.values()) if (!best || e.n > best.n) best = e;
-    // undefined: no witness has a word here (skip it); null: no usable reading (breaks a phrase)
-    out.push(present === 0 ? undefined : best ? { word: best.word, share: best.n / present, present } : null);
+    // undefined: skip the column (no witness has a word here, or only shorthand: Sefaria's search
+    // allows small gaps, so the phrase continues across it); null: no usable reading (breaks a phrase)
+    const usable = present - shorthand;
+    if (present === 0 || (!best && shorthand)) out.push(undefined);
+    else out.push(best ? { word: best.word, share: best.n / Math.max(usable, 1), present } : null);
   }
   return out;
 }
@@ -78,7 +89,7 @@ export function queryPhrases(syn, { n = 4, max = 8, minShare = 0.4 } = {}) {
       if (content < n - 1) continue;
       // a corrected or repeated word ("מפ מפירין", "לכלל לכלל") makes a phrase no printed text has
       if (w.some((x, i) => i && (x.word === w[i - 1].word || x.word.startsWith(w[i - 1].word)))) continue;
-      const score = w.reduce((a, x) => a + x.share * Math.min(x.word.length, 6), 0);
+      const score = w.reduce((a, x) => a + (STOP.has(x.word) ? 0 : x.share * Math.min(x.word.length, 7)), 0);
       windows.push({ text: w.map((x) => x.word).join(' '), score, pos: windows.length });
     }
   }
@@ -97,7 +108,10 @@ export function queryPhrases(syn, { n = 4, max = 8, minShare = 0.4 } = {}) {
 
 function searchBody(query) {
   return {
-    query, type: 'text', field: 'naive_lemmatizer', source_proj: true, slop: 3, start: 0, size: 25,
+    // each Bavli segment comes back once per edition (three of them), and anthologies take their share:
+    // ask for enough results that real parallels are not cut off. Size costs no time; the fields are
+    // limited to what is used, which halves the reply.
+    query, type: 'text', field: 'naive_lemmatizer', source_proj: ['ref', 'heRef', 'path', 'exact'], slop: 3, start: 0, size: 60,
     filters: HAZAL, filter_fields: HAZAL.map(() => 'path'), aggs: [],
     sort_method: 'score', sort_fields: ['pagesheetrank'], sort_score_missing: 0.04, sort_reverse: false,
   };
@@ -112,7 +126,24 @@ const sleep = (ms, signal) => new Promise((res, rej) => {
 export const workRef = (ref) => ref.replace(/\s*\([^)]*\)/g, '');
 /** Section of a ref: "Mishnah Nedarim 10:1" → "Mishnah Nedarim 10", "Berakhot 2b:5" → "Berakhot 2b". */
 export const sectionOf = (ref) => workRef(ref).replace(/:[^:\s]+$/, '');
-const bookOf = (path) => (path || '').split('/').slice(0, 2).join('/');
+const workOf = (sec) => sec.replace(/\s\S+$/, ''); // "Tosefta Berakhot 1" → "Tosefta Berakhot"
+
+/** Position of a section: amud "59b" → 119 (Bavli), chapter "10" or "10:1" → 10 (Mishnah, Tosefta, Yerushalmi…). */
+function position(sec) {
+  const last = sec.slice(sec.lastIndexOf(' ') + 1);
+  let m = /^(\d+)([ab])$/.exec(last);
+  if (m) return { amud: true, n: 2 * +m[1] + (m[2] === 'b' ? 1 : 0) };
+  m = /^(\d+)/.exec(last);
+  return m ? { amud: false, n: +m[1] } : null;
+}
+/** Two sections of one work close enough to belong to one passage: a daf either side, or the next chapter. */
+export function near(a, b) {
+  if (a === b) return true;
+  if (workOf(a) !== workOf(b)) return false;
+  const p = position(a), q = position(b);
+  if (!p || !q || p.amud !== q.amud) return false;
+  return Math.abs(p.n - q.n) <= (p.amud ? 2 : 1);
+}
 
 const categoryOf = (path) => {
   const p = path || '';
@@ -154,7 +185,7 @@ export async function findParallels(syn, opts = {}) {
       const k = next++;
       results[k] = null;
       for (let attempt = 0; attempt < 3 && results[k] === null; attempt++) {
-        if (k || attempt) await sleep(attempt ? 3000 * attempt : opts.gap ?? 450, opts.signal);
+        if (k || attempt) await sleep(attempt ? (opts.retry ?? 2000) * attempt : opts.gap ?? 450, opts.signal);
         try {
           const r = await f(`${SEFARIA}/api/search-wrapper`, {
             method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(searchBody(phrases[k])), signal: opts.signal,
@@ -181,6 +212,8 @@ export async function findParallels(syn, opts = {}) {
       const s = h._source || {};
       if (!s.ref || seen.has(s.ref)) continue;
       seen.add(s.ref);
+      // anthologies and commentaries quote the text: they must not be taken for it, nor offered as parallels
+      if (LATE.test(s.ref) || / on /.test(s.ref)) continue;
       let c = cand.get(s.ref);
       if (!c) {
         c = { ref: s.ref, heRef: s.heRef || s.ref, path: s.path, category: categoryOf(s.path), phrases: new Set(), link: null, snippet: '' };
@@ -191,33 +224,42 @@ export async function findParallels(syn, opts = {}) {
     }
   });
 
-  // 3 · the source itself: the section hit by the most phrases (if clearly ahead)
+  // 3 · the source itself. A Bavli sugya runs over several amudim and a Mishnah passage over a chapter
+  // or two, so hits are pooled over neighbouring sections; the best neighbourhood is the source.
   const sections = new Map();
   for (const c of cand.values()) {
     const key = sectionOf(c.ref);
-    const e = sections.get(key) || { key, phrases: new Set(), refs: [] };
+    const e = sections.get(key) || { key, phrases: new Set() };
     c.phrases.forEach((p) => e.phrases.add(p));
-    e.refs.push(c);
     sections.set(key, e);
   }
-  const ranked = [...sections.values()].sort((a, b) => b.phrases.size - a.phrases.size);
   const answered = results.filter(Boolean).length;
-  let homeSec = ranked[0] && ranked[0].phrases.size >= Math.max(2, Math.ceil(answered * 0.3)) ? ranked[0] : null;
-  // a passage longer than one section (a whole chapter): neighbouring sections of the same book count too
-  const workOf = (sec) => sec.replace(/\s\S+$/, '');           // "Tosefta Berakhot 1" → "Tosefta Berakhot"
-  const homeWork = homeSec ? workOf(homeSec.key) : null;
-  const isHome = (c) => !!homeSec && (sectionOf(c.ref) === homeSec.key
-    || (workOf(sectionOf(c.ref)) === homeWork && (c.phrases.size >= 1 || c.home)));
+  let best = null;
+  for (const e of sections.values()) {
+    if (!e.phrases.size) continue;
+    const pooled = new Set();
+    for (const o of sections.values()) if (near(e.key, o.key)) o.phrases.forEach((p) => pooled.add(p));
+    if (!best || pooled.size > best.pooled || (pooled.size === best.pooled && e.phrases.size > best.own)) {
+      best = { key: e.key, pooled: pooled.size, own: e.phrases.size };
+    }
+  }
+  const homeKey = best && best.pooled >= Math.max(2, Math.ceil(answered * 0.3)) ? best.key : null;
+  const homeSecs = new Set(homeKey ? [...sections.values()].filter((o) => o.phrases.size && near(homeKey, o.key)).map((o) => o.key) : []);
+  if (homeKey) homeSecs.add(homeKey);
+  const isHome = (c) => homeSecs.has(sectionOf(c.ref));
   const home = [...cand.values()].filter(isHome).sort((a, b) => b.phrases.size - a.phrases.size);
 
   home.forEach((h) => { h.home = true; });
   // 4 · Sefaria's links of the source (every edition of the best-hit sections)
-  const linkFrom = home.slice(0, 4);
-  for (const h of linkFrom) {
-    try {
-      const r = await f(`${SEFARIA}/api/related/${encodeURIComponent(h.ref)}`, { signal: opts.signal });
-      const d = await r.json();
-      for (const l of d.links || []) {
+  // (a different endpoint from search, asked at once: this step costs one round trip)
+  const linkFrom = home.slice(0, 5);
+  const linkData = await Promise.all(linkFrom.map((h) => f(`${SEFARIA}/api/related/${encodeURIComponent(h.ref)}`, { signal: opts.signal })
+    .then((r) => (r.ok ? r.json() : null))
+    .catch((e) => { if (e.name === 'AbortError') throw e; return null; })));
+  linkFrom.forEach((h, i) => {
+    const d = linkData[i];
+    if (!d) return;
+    for (const l of d.links || []) {
         if (!HAZAL.includes(l.category) || !l.ref) continue;
         const w = LINK_WEIGHT[l.type || ''] ?? 0;
         if (!w) continue;
@@ -226,19 +268,16 @@ export async function findParallels(syn, opts = {}) {
           c = { ref: l.ref, heRef: l.sourceHeRef || l.ref, path: '', category: categoryOfLink(l), phrases: new Set(), link: null, snippet: '' };
           cand.set(l.ref, c);
         }
-        if (isHome(c) || workOf(sectionOf(c.ref)) === homeWork) continue;
+        if (isHome(c)) continue;
         if (!c.link || w > c.link.weight) c.link = { from: h.ref, fromHe: h.heRef, type: l.type || '', weight: w };
-      }
-    } catch (e) {
-      if (e.name === 'AbortError') throw e;
     }
-  }
+  });
   tick();
 
   // 5 · rank: one entry per section of a work, whatever the edition
   const groups = new Map();
   for (const c of cand.values()) {
-    if (isHome(c) || (homeWork && workOf(sectionOf(c.ref)) === homeWork) || LATE.test(c.ref) || / on /.test(c.ref)) continue;
+    if (isHome(c) || LATE.test(c.ref) || / on /.test(c.ref)) continue;
     const key = sectionOf(c.ref);
     let g = groups.get(key);
     if (!g) { g = { key, members: [], phrases: new Set(), link: null, category: c.category, snippet: '' }; groups.set(key, g); }
@@ -259,10 +298,21 @@ export async function findParallels(syn, opts = {}) {
       score, url: refUrl(best.ref), more: g.members.length - 1 });
   }
   out.sort((a, b) => b.score - a.score || a.ref.localeCompare(b.ref));
+  // variety first: at most two entries of one work (say, the Yerushalmi on the same chapter) before
+  // the others have had their turn; the rest follow in score order
+  const perWork = new Map();
+  const first = [], rest = [];
+  for (const p of out) {
+    const w = workOf(sectionOf(p.ref));
+    const n = perWork.get(w) || 0;
+    perWork.set(w, n + 1);
+    (n < 2 ? first : rest).push(p);
+  }
+  out.splice(0, out.length, ...first, ...rest);
   return {
     phrases,
     home: home.slice(0, 4).map((h) => ({ ref: h.ref, heRef: h.heRef, hits: h.phrases.size, of: answered, url: refUrl(h.ref) })),
-    parallels: out.slice(0, opts.max || 8),
+    parallels: out.slice(0, opts.max || 10),
   };
 }
 

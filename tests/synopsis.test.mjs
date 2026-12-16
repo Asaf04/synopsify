@@ -149,7 +149,7 @@ test('parser: a working document with links, page labels and empty sigla', () =>
 });
 
 // ---------- possible parallels (Sefaria), offline with a fake fetch ----------
-import { queryPhrases, findParallels, sectionOf, workRef, singleWitness } from '../src/lib/parallels.js';
+import { queryPhrases, findParallels, sectionOf, workRef, singleWitness, near } from '../src/lib/parallels.js';
 
 test('query phrases come from the majority reading', () => {
   const fx = loadFixtures()[0];
@@ -206,4 +206,44 @@ test('one witness is enough to search for parallels', () => {
   const ph = queryPhrases(singleWitness(loadFixtures()[0].witnesses[0].source));
   assert.ok(ph.length >= 5, `got ${ph.length}`);
   assert.ok(ph.every((p) => p.split(' ').length === 4));
+});
+
+test('a sugya spans neighbouring amudim; a passage the next chapter', () => {
+  assert.ok(near('Bava Metzia 59a', 'Bava Metzia 59b'));
+  assert.ok(near('Bava Metzia 59b', 'Bava Metzia 60b'));
+  assert.ok(!near('Bava Metzia 59b', 'Bava Metzia 62a'));
+  assert.ok(!near('Bava Metzia 59b', 'Bava Kamma 59b'));
+  assert.ok(near('Mishnah Nedarim 10', 'Mishnah Nedarim 11'));
+  assert.ok(!near('Mishnah Nedarim 10', 'Mishnah Nedarim 12'));
+});
+
+test('abbreviations are skipped, not phrase breakers; formulae are not searched', () => {
+  const ms = 'א"ר יוחנן מפני מה נחרבה ירושלים אמ\' ר\' יוחנן מפני שדנו בה דין תורה אמר ליה רב פפא';
+  const ph = queryPhrases(singleWitness(ms), { max: 8 });
+  assert.ok(ph.length >= 2, ph.join(' | '));
+  assert.ok(ph.every((p) => !/["']/.test(p)));
+  assert.ok(!ph.some((p) => p === 'אמר ליה רב פפא'), 'pure formula');
+});
+
+test('Bavli: anthologies never taken for the source; mesorat hashas links count', async () => {
+  const hit = (ref, path) => ({ _source: { ref, heRef: ref, path, exact: 'x' } });
+  const BM = 'Talmud/Bavli/Seder Nezikin/Bava Metzia';
+  const EY = 'Midrash/Aggadah/Ein Yaakov';
+  const searches = [
+    [hit('Ein Yaakov, Bava Metzia 4:11', EY), hit('Bava Metzia 59b:2', BM)],
+    [hit('Ein Yaakov, Bava Metzia 4:11', EY), hit('Bava Metzia 59b:3', BM), hit('Jerusalem Talmud Moed Katan 3:1:6', 'Talmud/Yerushalmi/Seder Moed/Jerusalem Talmud Moed Katan')],
+    [hit('Ein Yaakov, Bava Metzia 4:11', EY), hit('Bava Metzia 60a:1', BM), hit('Jerusalem Talmud Moed Katan 3:1:6', 'Talmud/Yerushalmi/Seder Moed/Jerusalem Talmud Moed Katan')],
+  ];
+  const PH = ['a', 'b', 'c'];
+  const fakeFetch = async (url, init) => {
+    if (url.endsWith('/api/search-wrapper')) return { ok: true, json: async () => ({ hits: { hits: searches[PH.indexOf(JSON.parse(init.body).query)] } }) };
+    return { ok: true, json: async () => ({ links: [{ category: 'Talmud', type: 'mesorat hashas', ref: 'Sanhedrin 68a:4' }] }) };
+  };
+  const r = await findParallels({ N: 0, slots: [] }, { phrases: PH, fetch: fakeFetch, gap: 0 });
+  assert.ok(r.home.every((h) => /^Bava Metzia/.test(h.ref)), r.home.map((h) => h.ref).join(', '));
+  assert.ok(r.home.some((h) => h.ref === 'Bava Metzia 60a:1'), 'the next amud belongs to the sugya');
+  const refs = r.parallels.map((p) => p.ref);
+  assert.ok(refs.includes('Sanhedrin 68a:4'), refs.join(', '));
+  assert.ok(refs.includes('Jerusalem Talmud Moed Katan 3:1:6'));
+  assert.ok(!refs.some((x) => /Ein Yaakov|Bava Metzia/.test(x)));
 });
