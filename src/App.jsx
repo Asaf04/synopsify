@@ -1,0 +1,162 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useI18n } from './components/I18n.jsx';
+import Header from './components/Header.jsx';
+import Footer from './components/Footer.jsx';
+import Toast from './components/Toast.jsx';
+import Logo from './components/Logo.jsx';
+import WitnessInput from './components/WitnessInput.jsx';
+import { WordSynopsis, Legend, UnitsView, VariantsView, SourcesView } from './components/SynopsisViews.jsx';
+import { DownloadIcon } from './components/Icons.jsx';
+import { toggleBoundary, nudge, finish } from './lib/synopsis.js';
+
+const DEBOUNCE_MS = 500;
+
+export default function App() {
+  const { t } = useI18n();
+  const [witnesses, setWitnesses] = useState([]);
+  const [title, setTitle] = useState('');
+  const [syn, setSyn] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState('words');
+  const [compact, setCompact] = useState(false);
+  const [selected, setSelected] = useState(null);
+  const [toast, setToast] = useState(null);
+  const worker = useRef(null);
+  const reqId = useRef(0);
+
+  const aligned = witnesses.filter((w) => w.role !== 'parallel' && w.text.trim());
+
+  // Re-align whenever the witnesses change (debounced, in a worker).
+  useEffect(() => {
+    if (aligned.length < 2) { setSyn(null); setBusy(false); return undefined; }
+    const h = setTimeout(() => {
+      if (!worker.current) {
+        worker.current = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+      }
+      const id = ++reqId.current;
+      setBusy(true);
+      worker.current.onmessage = (e) => {
+        if (e.data.id !== reqId.current) return;
+        setBusy(false);
+        if (e.data.error) setToast({ id: Date.now(), text: e.data.error, kind: 'error' });
+        else { setSyn(e.data.syn); setSelected(null); }
+      };
+      worker.current.postMessage({ id, title, witnesses: aligned.map(({ name, siglum, group, text }) => ({ name, siglum, group, text })) });
+    }, DEBOUNCE_MS);
+    return () => clearTimeout(h);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [JSON.stringify(aligned.map(({ name, siglum, group, text }) => [name, siglum, group, text]))]);
+
+  useEffect(() => () => worker.current?.terminate(), []);
+
+  const onToggleUnit = useCallback((i) => setSyn((s) => finish({ ...s, units: toggleBoundary(s.units, i) })), []);
+  const move = useCallback((dir) => {
+    if (!selected) return;
+    setSyn((s) => {
+      const next = nudge(s, selected.w, selected.i, dir);
+      if (next !== s) {
+        // the selected word moved; follow it (column indices may shift when a column empties)
+        const tokIdx = s.slots[selected.w].slice(0, selected.i + 1).filter((x) => x != null).length - 1;
+        let k = -1, col = null;
+        next.slots[selected.w].forEach((x, c) => { if (x != null && ++k === tokIdx) col = c; });
+        setSelected(col == null ? null : { w: selected.w, i: col });
+      }
+      return next;
+    });
+  }, [selected]);
+
+  // Arrow keys move the selected word. In the RTL table "left" is the next slot.
+  useEffect(() => {
+    if (!selected) return undefined;
+    const onKey = (e) => {
+      if (e.target.closest('input, textarea')) return;
+      if (e.key === 'ArrowLeft') { e.preventDefault(); move(1); }
+      if (e.key === 'ArrowRight') { e.preventDefault(); move(-1); }
+      if (e.key === 'Escape') setSelected(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selected, move]);
+
+  const exportXlsx = async () => {
+    try {
+      const { downloadXlsx } = await import('./lib/xlsx.js');
+      await downloadXlsx({ ...syn, title }, witnesses);
+      setToast({ id: Date.now(), text: t('exported') });
+    } catch (err) {
+      setToast({ id: Date.now(), text: String(err?.message || err), kind: 'error' });
+    }
+  };
+
+  const nVariants = syn ? syn.diffs.reduce((a, d) => a + d.length, 0) : 0;
+
+  return (
+    <>
+      <a className="skip-link" href="#input-title">{t('skip_link')}</a>
+      <Header />
+      <main>
+        <div className="wrap">
+          <WitnessInput witnesses={witnesses} setWitnesses={setWitnesses} title={title} setTitle={setTitle} />
+        </div>
+        <div className="wrap wrap--wide">
+          <section className="panel results" aria-labelledby="results-title" aria-busy={busy}>
+            {!syn ? (
+              <div className="empty-state">
+                <Logo />
+                <p className="empty-title">{busy ? t('building') : t('empty_state')}</p>
+                {!busy && <p className="empty-hint">{aligned.length === 1 ? t('need_two') : t('empty_hint')}</p>}
+              </div>
+            ) : (
+              <>
+                <div className="panel-head">
+                  <h2 className="panel-title" id="results-title" dir="rtl">{title || t('tab_words')}</h2>
+                  <div className="stats" role="status">
+                    <span className="stat">{t('stats', { w: syn.witnesses.length, n: syn.N, u: syn.units.length, v: nVariants })}</span>
+                    {busy && <span className="stat">{t('building')}</span>}
+                  </div>
+                </div>
+                {syn.problems.map((p) => (
+                  <p key={p.witness} className="notice notice--error">{t('problem', { name: p.witness })}</p>
+                ))}
+                <p className="notice notice--warn">{t('notice_auto')}</p>
+                <div className="toolbar">
+                  <div className="tabs" role="tablist">
+                    {['words', 'units', 'variants', 'sources'].map((k) => (
+                      <button key={k} type="button" role="tab" className="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{t(`tab_${k}`)}</button>
+                    ))}
+                  </div>
+                  <div className="button-row">
+                    {tab === 'words' && (
+                      <label className="check"><input type="checkbox" checked={compact} onChange={(e) => setCompact(e.target.checked)} />{t('compact')}</label>
+                    )}
+                    <button type="button" className="btn btn-primary" onClick={exportXlsx}>
+                      <DownloadIcon className="icon" /><span>{t('export_xlsx')}</span>
+                    </button>
+                  </div>
+                </div>
+                {tab === 'words' && (
+                  <>
+                    <p className="panel-hint">{t('edit_hint')}</p>
+                    {selected && (
+                      <div className="button-row move-bar">
+                        <button type="button" className="btn btn-secondary" onClick={() => move(-1)}>→ {t('move_prev')}</button>
+                        <button type="button" className="btn btn-secondary" onClick={() => move(1)}>{t('move_next')} ←</button>
+                      </div>
+                    )}
+                    <WordSynopsis syn={syn} compact={compact} selected={selected} onSelect={setSelected} onToggleUnit={onToggleUnit} />
+                    <Legend syn={syn} />
+                  </>
+                )}
+                {tab === 'units' && <UnitsView syn={syn} />}
+                {tab === 'variants' && <VariantsView syn={syn} />}
+                {tab === 'sources' && <SourcesView witnesses={witnesses} />}
+              </>
+            )}
+          </section>
+        </div>
+      </main>
+      <Footer />
+      <Toast toast={toast} />
+    </>
+  );
+}

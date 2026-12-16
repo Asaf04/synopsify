@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <!-- Synopsify: a tiny collation table (three witnesses x three words) with one variant and one absent word, on a paper tile. -->
+  <style>
+    .t{fill:#f4f2ec}.i{fill:#34417a}.a{fill:#c0601a}.m{fill:#8a8f9c}
+    @media (prefers-color-scheme:dark){.t{fill:#1b1e27}.i{fill:#9fb0ec}.a{fill:#e6a45e}.m{fill:#7d8293}}
+  </style>
+  <rect class="t" width="48" height="48" rx="10"/>
+  <g class="i">
+    <rect x="30" y="9" width="12" height="6" rx="1.5"/><rect x="18" y="9" width="9" height="6" rx="1.5"/><rect x="6" y="9" width="9" height="6" rx="1.5"/>
+    <rect x="33" y="21" width="9" height="6" rx="1.5"/><rect x="9" y="21" width="6" height="6" rx="1.5"/>
+    <rect x="30" y="33" width="12" height="6" rx="1.5"/><rect x="6" y="33" width="9" height="6" rx="1.5"/>
+  </g>
+  <rect class="a" x="18" y="21" width="9" height="6" rx="1.5"/>
+  <rect class="m" x="20" y="35" width="7" height="2" rx="1"/>
+</svg>

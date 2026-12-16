@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 330 64" width="330" height="64" role="img" aria-labelledby="t">
+  <title id="t">Synopsify</title>
+  <!-- Mid-tone colours so it reads on light and dark READMEs (GitHub renders README images without the page theme). -->
+  <style>
+    .i{fill:#5566a8}.a{fill:#c86a22}.m{fill:#8a8f9c}.w{fill:#4a5a9c}
+    text{font-family:'Source Serif 4','Source Serif Pro',Georgia,'Times New Roman',serif;font-size:38px;font-weight:600;letter-spacing:-0.3px}
+  </style>
+  <g transform="translate(0 0) scale(1.3333)">
+    <g class="i">
+      <rect x="30" y="9" width="12" height="6" rx="1.5"/><rect x="18" y="9" width="9" height="6" rx="1.5"/><rect x="6" y="9" width="9" height="6" rx="1.5"/>
+      <rect x="33" y="21" width="9" height="6" rx="1.5"/><rect x="9" y="21" width="6" height="6" rx="1.5"/>
+      <rect x="30" y="33" width="12" height="6" rx="1.5"/><rect x="6" y="33" width="9" height="6" rx="1.5"/>
+    </g>
+    <rect class="a" x="18" y="21" width="9" height="6" rx="1.5"/>
+    <rect class="m" x="20" y="35" width="7" height="2" rx="1"/>
+  </g>
+  <text class="w" x="74" y="45">Synopsify</text>
+</svg>

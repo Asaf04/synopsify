@@ -1,0 +1,15 @@
+/* Brand mark + wordmark. Theme tokens come from src/styles.css. */
+.logo-mark { display: block; flex: none; }
+.logo-ink { fill: var(--ink); }
+.logo-accent { fill: var(--accent-mark); }
+.logo-absent { fill: var(--text-muted); opacity: 0.7; }
+
+.brand .logo-mark { width: 2.75rem; height: 2.75rem; margin-inline: -0.25rem 0; }
+@media (max-width: 800px) {
+  .brand .logo-mark { width: 2.25rem; height: 2.25rem; }
+}
+
+@media (forced-colors: active) {
+  .logo-ink, .logo-absent { fill: CanvasText; }
+  .logo-accent { fill: Highlight; }
+}

@@ -1,0 +1,66 @@
+<p align="center"><img src="public/logo.svg" alt="Synopsify" width="380"></p>
+
+# Synopsify
+
+Paste transcriptions of the textual witnesses of a passage (Mishnah, Tosefta, Talmud…) and get a
+**synoptic edition** (מהדורה סינופטית) aligned word by word, in the browser and as an Excel file.
+Everything runs in the browser: nothing you paste leaves your computer. The site is static and hosted on GitHub Pages.
+
+## Input
+
+```
+תוספתא            ← optional group heading (משנה, בבלי, …)
+
+כ"י וינה          ← witness name
+מאמתי קורין את שמע בערבין …
+
+כ"י ערפורט
+מאימתי קורין את שמע בערבין …
+
+מקבילות           ← what follows is kept aside, not aligned
+```
+
+The first witness is the base of the alignment (any witness can be made the base). Transcription
+notation (`[ ]`, `( )`, `<...>`, `..`, `?x?`, geresh abbreviations, final punctuation) is kept exactly as typed.
+
+## What it does
+
+* **Alignment.** Progressive multiple alignment with affine gaps. Words are compared with Hebrew-aware rules:
+  final letters, matres lectionis (plene/defective spelling), one-letter prefixes, geresh abbreviations
+  (`אומ'` ~ `אומרים`), uncertainty marks, scribal deletions in parentheses. Lacunae (`<...>`, `שו<..`, `..>ר`)
+  may cover several words.
+* **Syntactic units** (יחידות תחביריות) are proposed from punctuation and statement openers (a speaker,
+  `שנ'`, `מעשה`…). Click a slot number to add or remove a boundary.
+* **Manual correction.** Click a word, then use the arrow keys to move it into an adjacent empty slot.
+* **Views.** Word synopsis, text by unit, list of variants against the base, transcriptions verbatim.
+* **Excel export.** The same workbook as the `synoptic-edition` skill's `synopsis.py`: mirrored
+  right-to-left columns, variant/absent/lacuna shading, unit borders, deviating sigla, legend, and
+  sheets for units, variants, transcriptions and parallels.
+
+Every row is checked to reproduce its transcription exactly.
+
+## Accuracy
+
+`tests/fixtures/` holds three Tosefta Berakhot synopses made with the skill (aligned by hand-judgment).
+`node tests/score.mjs` measures how many word pairs the engine puts in the same column as those editions
+(currently F1 0.994 / 0.899 / 0.955; most of the gap comes from transposed passages, where both alignments are defensible).
+Always check the result; automatic alignment is a starting point, not a substitute for the editor's judgment.
+
+## Development
+
+```bash
+npm install
+npm run dev     # http://localhost:5173/synopsify/
+npm test        # engine, parser, export and gold-edition regression tests
+npm run build   # static site in dist/
+```
+
+* `src/lib/`: the engine (framework-free JavaScript): `hebrew.js` word comparison, `align.js` the aligner,
+  `input.js` paste parsing, `synopsis.js` units/variants/editing, `xlsx.js` the Excel export.
+* `src/components/`, `src/App.jsx`: the React UI; alignment runs in `src/worker.js`. `src/i18n.js` holds the Hebrew and English strings.
+* `DESIGN.md`: the design language.
+
+## Deployment
+
+Each push to `main` runs the tests, builds the site and deploys it to GitHub Pages (`.github/workflows/deploy.yml`).
+One-time setup: in the repository, go to **Settings → Pages → Source** and choose **GitHub Actions**.
