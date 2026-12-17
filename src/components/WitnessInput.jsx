@@ -198,6 +198,7 @@ export default function WitnessInput({ witnesses, setWitnesses, setParallels, ti
           <button type="button" className="btn btn-secondary add-witness" onClick={add}>+ {t('add_witness')}</button>
         </div>
       )}
+      <ReadingProgress witnesses={witnesses} t={t} />
     </section>
   );
 }
@@ -220,7 +221,7 @@ function WitnessCard({ w, isBase, update, remove, makeBase, splitOut, picked, on
     setActiveTok(k);
   };
   return (
-    <li className={`witness-card${isBase ? ' is-base' : ''}${picked ? ' is-picked' : ''}`}>
+    <li id={`witness-${w.id}`} className={`witness-card${isBase ? ' is-base' : ''}${picked ? ' is-picked' : ''}`}>
       <div className="witness-card__head">
         <label className="witness-pick" title={t('pick_title')}>
           <input type="checkbox" checked={picked} onChange={onPick} aria-label={t('pick_aria', { name: w.name })} />
@@ -311,5 +312,40 @@ function GroupHead({ name, first, canUp, canDown, onMove, onRename, t }) {
       </div>
       {first && <span className="panel-hint witness-group-head__note">{t('group_base_first')}</span>}
     </li>
+  );
+}
+
+/**
+ * While images are being read: a small panel fixed to the corner of the window with a bar per
+ * image, so the user can see the progress from anywhere on the page and keep working meanwhile.
+ * Clicking an entry scrolls to its witness.
+ */
+function ReadingProgress({ witnesses, t }) {
+  const busy = witnesses.filter((w) => w.status === 'loading' || w.status === 'reading');
+  if (!busy.length) return null;
+  return (
+    <aside className="reading-progress" role="status" aria-live="polite" aria-label={t('progress_title')}>
+      <p className="reading-progress__title">{t('progress_title')}</p>
+      <p className="reading-progress__hint">{t('progress_hint')}</p>
+      <ul>
+        {busy.map((w) => {
+          const pct = Math.round((w.progress || 0) * 100);
+          return (
+            <li key={w.id}>
+              <button type="button" className="reading-progress__item"
+                      onClick={() => document.getElementById(`witness-${w.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+                <span className="reading-progress__label">
+                  <span>{w.name}</span>
+                  <span>{w.status === 'loading' ? t('progress_loading', { p: pct }) : t('progress_reading', { p: pct })}</span>
+                </span>
+                <span className="reading-progress__bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+                  <span style={{ inlineSize: `${pct}%` }} />
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </aside>
   );
 }

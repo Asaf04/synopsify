@@ -7,4 +7,6 @@ export default defineConfig({
   plugins: [react()],
   // ExcelJS (~0.9 MB) is loaded only when the user exports.
   build: { chunkSizeWarningLimit: 1000 },
+  // workers are ES modules: the manuscript reader loads its engine on demand
+  worker: { format: 'es' },
 });

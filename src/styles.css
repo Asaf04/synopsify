@@ -1416,3 +1416,21 @@ table.synopsis {
 .move-bar__source { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--text-muted); }
 .image-intake { display: inline-flex; align-items: center; gap: var(--sp-1); }
 .image-script { border: 1px solid var(--border-strong); border-radius: var(--r-pill); background: var(--surface); color: var(--text); font: inherit; font-size: var(--fs-sm); padding: var(--sp-1) var(--sp-2); }
+
+/* Images being read: a panel fixed to the window's corner, so progress is visible anywhere */
+.reading-progress {
+  position: fixed; inset-block-end: var(--sp-4); inset-inline-start: var(--sp-4); z-index: 40;
+  inline-size: min(20rem, calc(100vw - 2 * var(--sp-4)));
+  padding: var(--sp-3); border: 1px solid var(--border-strong); border-radius: var(--r-md);
+  background: var(--surface); color: var(--text); box-shadow: 0 6px 24px rgb(0 0 0 / 18%);
+}
+.reading-progress__title { margin: 0; font-weight: 600; font-size: var(--fs-sm); }
+.reading-progress__hint { margin: 0 0 var(--sp-2); font-size: var(--fs-xs); color: var(--text-muted); }
+.reading-progress ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.reading-progress__item { display: grid; gap: 4px; inline-size: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.reading-progress__label { display: flex; justify-content: space-between; gap: var(--sp-2); font-size: var(--fs-xs); }
+.reading-progress__label > span:last-child { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.reading-progress__bar { display: block; block-size: 6px; border-radius: 3px; background: var(--surface-sunk); overflow: hidden; }
+.reading-progress__bar > span { display: block; block-size: 100%; background: var(--ink); transition: inline-size 0.3s ease; }
+.reading-progress__item:hover .reading-progress__label > span:first-child { text-decoration: underline; }
+@media (prefers-reduced-motion: reduce) { .reading-progress__bar > span { transition: none; } }
