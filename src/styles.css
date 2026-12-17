@@ -1130,6 +1130,11 @@ table.synopsis {
   color: var(--text-muted);
 }
 .footer-meta__email { user-select: all; unicode-bidi: isolate; }
+.footer-credits { margin: 0 auto var(--sp-3); max-width: 60rem; font-size: var(--fs-xs); color: var(--text-muted); text-align: center; }
+.footer-credits__title { margin: 0 0 var(--sp-1); font-size: var(--fs-xs); font-weight: 600; color: var(--text); }
+.footer-credits ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-1) var(--sp-3); }
+.footer-credits a { color: inherit; text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 2px; }
+.footer-credits a:hover { color: var(--text); text-decoration-color: currentColor; }
 
 /* Contact menu: Gmail / Outlook.com / default app / copy address */
 .contact-menu { position: relative; align-self: flex-start; margin-block-start: var(--sp-1); }
@@ -1374,3 +1379,40 @@ table.synopsis {
 .group-bar__row { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: 0; }
 .group-bar__label { font-size: var(--fs-sm); color: var(--text-muted); }
 .group-bar__input { inline-size: 12rem; min-height: 2rem; padding-block: 0.25rem; }
+
+/* ---------- Witnesses read from images ---------- */
+.panel.is-dropping { outline: 3px dashed var(--ink); outline-offset: -6px; }
+.image-reading { display: grid; gap: var(--sp-2); margin-block: var(--sp-2); }
+.image-reading__thumb { max-block-size: 8rem; inline-size: auto; max-inline-size: 100%; opacity: 0.6; border-radius: var(--r-sm); }
+.image-reading__bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.image-reading__bar .panel-hint { flex-basis: auto; }
+.image-reading__focus {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3);
+  min-block-size: 4.5rem; padding: var(--sp-2) var(--sp-3);
+  background: var(--surface-sunk); border-radius: var(--r-sm); font-size: var(--fs-sm);
+}
+.image-reading__focus strong { font-family: var(--font-text); font-size: var(--fs-text); }
+.image-reading__low { color: var(--warn-text); background: var(--warn-bg); padding: 0 var(--sp-2); border-radius: var(--r-sm); }
+.image-reading__frame {
+  max-block-size: 32rem; overflow: auto;
+  border: 1px solid var(--border); border-radius: var(--r-sm); background: #fff;
+}
+.image-reading__page { position: relative; inline-size: 100%; min-inline-size: 40rem; }
+.image-reading__page img { display: block; inline-size: 100%; block-size: auto; }
+.image-reading__page svg { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; }
+.word-box {
+  fill: rgb(52 65 122 / 6%); stroke: #34417a; stroke-width: 1.5; vector-effect: non-scaling-stroke;
+  cursor: pointer;
+}
+.word-box:hover { fill: rgb(52 65 122 / 20%); }
+.word-box.is-low { stroke: #c0601a; stroke-dasharray: 4 2; }
+.word-box.is-dropped { stroke-opacity: 0.35; fill: none; cursor: default; }
+.word-box.is-active { fill: rgb(240 190 40 / 35%); stroke: #b3261e; stroke-width: 3; }
+.image-crop {
+  position: relative; display: inline-block; overflow: hidden; flex: none;
+  border: 1px solid var(--border-strong); border-radius: 3px; background: #fff; vertical-align: middle;
+}
+.image-crop img { position: absolute; max-inline-size: none; }
+.move-bar__source { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--text-muted); }
+.image-intake { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.image-script { border: 1px solid var(--border-strong); border-radius: var(--r-pill); background: var(--surface); color: var(--text); font: inherit; font-size: var(--fs-sm); padding: var(--sp-1) var(--sp-2); }

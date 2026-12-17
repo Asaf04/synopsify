@@ -149,6 +149,11 @@ test('moving selected text out to a witness of its own', () => {
   assert.deepEqual(m, { rest: 'אחד שלשה', name: null, text: 'שנים' });
 });
 
+test('an uncertain letter (circle) is not a variant', () => {
+  assert.ok(sameReading('קו\u05AFרין', 'קורין'));
+  assert.ok(!sameReading('קורים', 'קורין'));
+});
+
 test('variant list and Excel workbook', async () => {
   const fx = fixtures[0];
   const syn = buildSynopsis(fx.witnesses.map((w) => ({ name: w.name, group: w.group, text: w.source })), { title: 'בדיקה' });

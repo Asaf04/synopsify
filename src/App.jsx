@@ -10,8 +10,24 @@ import { WordSynopsis, Legend, UnitsView, VariantsView, SourcesView } from './co
 import { DownloadIcon } from './components/Icons.jsx';
 import { toggleBoundary, nudge, shiftRest, canMove, extent, finish } from './lib/synopsis.js';
 import { singleWitness } from './lib/parallels.js';
+import { linkTokens } from './lib/reading.js';
+import { ImageCrop } from './components/ImageReading.jsx';
 
 const DEBOUNCE_MS = 500;
+
+/**
+ * Where the word in synopsis cell (w, i) was read, for a witness read from an image:
+ * { image, word } with the word's box, { image } for a word the user typed in, or null.
+ */
+function sourceOf(syn, witness, w, i) {
+  if (!witness?.image || !witness.reading) return null;
+  const [s, e] = extent(syn, w, i);
+  let at = s;
+  while (at <= e && syn.slots[w][at] == null) at++;
+  const tok = syn.slots[w].slice(0, at + 1).filter((x) => x != null).length - 1;
+  const k = linkTokens(witness.reading.words, witness.text)[tok];
+  return { image: witness.image, word: k == null ? null : witness.reading.words[k] };
+}
 
 /** The reading shown in the cell at (w, i); a reading spanning several slots sits at one of them. */
 function wordAt(syn, w, i) {
@@ -155,6 +171,13 @@ export default function App() {
                     {selected && (
                       <div className="move-bar" role="group" aria-label={t('selected_word')}>
                         <span className="move-bar__word">{t('selected_word')} <strong dir="rtl" lang="he">{wordAt(syn, selected.w, selected.i)}</strong></span>
+                        {(() => {
+                          const src = sourceOf(syn, aligned[selected.w], selected.w, selected.i);
+                          if (!src) return null;
+                          return src.word
+                            ? <span className="move-bar__source">{t('image_from')} <ImageCrop image={src.image} box={src.word.box} height={44} /></span>
+                            : <span className="move-bar__source panel-hint">{t('image_no_box')}</span>;
+                        })()}
                         {[false, true].map((rest) => (
                           <div key={String(rest)} className="move-bar__group" role="group" aria-label={t(rest ? 'move_rest_label' : 'move_one_label')}>
                             <span className="move-bar__label">{t(rest ? 'move_rest_label' : 'move_one_label')}</span>

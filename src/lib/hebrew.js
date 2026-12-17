@@ -131,9 +131,10 @@ export function lacunaFit(part, word, where) {
 
 // ---- Rules used to decide whether a reading is a variant (ported from synopsis.py) -------------
 
-const normVar = (x) => x.replace(/[[\]()?.]/g, '').trim();
+// \u05AF (א֯) marks an uncertain letter: it does not make a different reading
+const normVar = (x) => x.replace(/[[\]()?.\u05AF]/g, '').trim();
 
-/** Same reading for the purposes of the variant list: ignores `[ ] ( ) ? .` and geresh abbreviations. */
+/** Same reading for the purposes of the variant list: ignores `[ ] ( ) ? .`, the uncertainty circle and geresh abbreviations. */
 export function sameReading(a, b) {
   a = normVar(a); b = normVar(b);
   if (a === b) return true;

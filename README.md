@@ -62,6 +62,19 @@ Every row is checked to reproduce its transcription exactly.
 (currently F1 0.994 / 0.899 / 0.955; most of the gap comes from transposed passages, where both alignments are defensible).
 Always check the result; automatic alignment is a starting point, not a substitute for the editor's judgment.
 
+## Credits
+
+* **[Sefaria](https://www.sefaria.org)**: the texts behind the suggested parallels (the search API and the
+  local corpus), each under its edition's licence (see [`public/corpus/SOURCES.md`](public/corpus/SOURCES.md)).
+* **BiblIA** (Sofer Mahir project), the model that reads manuscript images, CC BY-SA 4.0
+  ([Zenodo 5468286](https://doi.org/10.5281/zenodo.5468286)): D. Stökl Ben Ezra, B. Brown-DeVost,
+  P. Jablonski, B. Kiessling, E. Lolli and H. Lapin, "BiblIA – a General Model for Medieval Hebrew
+  Manuscripts and an Open Annotated Dataset", *HIP@ICDAR 2021*. The browser copy is the same network
+  converted to ONNX, shared under the same licence.
+* **[Kraken](https://kraken.re)**, the recognition engine the model was trained in.
+* **[Tesseract](https://github.com/tesseract-ocr/tesseract)** and **[Tesseract.js](https://github.com/naptha/tesseract.js)** (Apache 2.0).
+* **[ONNX Runtime Web](https://onnxruntime.ai)** (MIT), which runs the model in the browser.
+
 ## Development
 
 ```bash

@@ -3,6 +3,11 @@ import { useI18n } from './I18n.jsx';
 import { parsePasted, splitSelection } from '../lib/input.js';
 import { EXAMPLE, EXAMPLE_TITLE } from '../lib/example.js';
 import { groupNames, moveToGroup, keepGroupsTogether, renameGroup, moveGroup, canMoveGroup } from '../lib/groups.js';
+import { tokenAt, tokenRange } from '../lib/reading.js';
+import ImageReading from './ImageReading.jsx';
+
+const isImage = (f) => f && f.type && f.type.startsWith('image/');
+const imageFiles = (dt) => [...(dt?.files || [])].filter(isImage);
 
 let nextId = 1;
 export const withIds = (list) => list.map((w) => ({ id: nextId++, siglum: '', ...w }));
@@ -19,8 +24,9 @@ export default function WitnessInput({ witnesses, setWitnesses, setParallels, ti
     const parsed = result.witnesses;
     if (!parsed.length) return;
     setSkipped(result.skipped || []);
-    // texts under a "מקבילות" heading go to the parallels panel, not to the witnesses
-    setWitnesses(withIds(parsed.filter((w) => w.role !== 'parallel')));
+    // texts under a "מקבילות" heading go to the parallels panel, not to the witnesses;
+    // witnesses read from images are not part of the pasted text, so they stay
+    setWitnesses((ws) => [...withIds(parsed.filter((w) => w.role !== 'parallel')), ...ws.filter((w) => w.image)]);
     setParallels(withIds(parsed.filter((w) => w.role === 'parallel')));
     if (show) setMode('cards');
   };
@@ -34,6 +40,7 @@ export default function WitnessInput({ witnesses, setWitnesses, setParallels, ti
     if (value.trim()) typing.current = setTimeout(() => apply(value, { show: false }), 900);
   };
   const onBulkPaste = (e) => {
+    if (imageFiles(e.clipboardData).length) return; // an image: handled by the panel (onPanelPaste)
     const el = e.target;
     const pasted = e.clipboardData.getData('text');
     if (!pasted.trim()) return;
@@ -44,6 +51,47 @@ export default function WitnessInput({ witnesses, setWitnesses, setParallels, ti
     apply(value);
   };
   const update = (id, patch) => setWitnesses((ws) => ws.map((w) => (w.id === id ? { ...w, ...patch } : w)));
+
+  // Witnesses from images: each image becomes a witness, read in the browser one after the other.
+  const imageCount = useRef(0);
+  const fileInput = useRef(null);
+  const [dragging, setDragging] = useState(false);
+  const [script, setScript] = useState('manuscript'); // 'manuscript' (BiblIA) or 'print' (Tesseract)
+  const addImages = async (files) => {
+    if (!files.length) return;
+    setMode('cards');
+    const { loadImage, readImage } = await import('../lib/ocr.js');
+    const queue = [];
+    for (const file of files) {
+      let loaded;
+      try { loaded = await loadImage(file); } catch { continue; }
+      const [w] = withIds([{
+        name: t('image_witness_name', { n: ++imageCount.current }), role: 'witness', text: '',
+        image: { url: loaded.url, width: loaded.width, height: loaded.height }, status: 'loading', progress: 0,
+      }]);
+      setWitnesses((ws) => [...ws, { ...w, group: ws.at(-1)?.group || 'משנה' }]);
+      queue.push([w.id, loaded]);
+    }
+    for (const [id, loaded] of queue) {
+      try {
+        const { words, text } = await readImage(loaded, (status, progress) => update(id, { status, progress }), script);
+        update(id, { status: 'done', reading: { words }, text });
+      } catch (err) {
+        update(id, { status: 'error', error: String(err?.message || err) });
+      }
+    }
+  };
+  const onPanelPaste = (e) => {
+    const files = imageFiles(e.clipboardData);
+    if (!files.length) return;
+    e.preventDefault();
+    addImages(files);
+  };
+  const dropProps = {
+    onDragOver: (e) => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); setDragging(true); } },
+    onDragLeave: (e) => { if (!e.currentTarget.contains(e.relatedTarget)) setDragging(false); },
+    onDrop: (e) => { const files = imageFiles(e.dataTransfer); setDragging(false); if (files.length) { e.preventDefault(); addImages(files); } },
+  };
   const remove = (id) => { setWitnesses((ws) => ws.filter((w) => w.id !== id)); setPicked((p) => { const n = new Set(p); n.delete(id); return n; }); };
   const makeBase = (id) => setWitnesses((ws) => keepGroupsTogether([ws.find((w) => w.id === id), ...ws.filter((w) => w.id !== id)]));
   // Witnesses ticked for a group move, and the group fields' list of existing groups.
@@ -70,10 +118,20 @@ export default function WitnessInput({ witnesses, setWitnesses, setParallels, ti
   const aligned = witnesses;
 
   return (
-    <section className="panel" aria-labelledby="input-title">
+    <section className={`panel${dragging ? ' is-dropping' : ''}`} aria-labelledby="input-title" onPaste={onPanelPaste} {...dropProps}>
       <div className="panel-head">
         <h2 className="panel-title" id="input-title" tabIndex={-1}>{t('input_title')}</h2>
         <div className="button-row">
+          <span className="image-intake">
+            <button type="button" className="btn btn-secondary" onClick={() => fileInput.current?.click()}>{t('image_btn')}</button>
+            <select className="image-script" value={script} onChange={(e) => setScript(e.target.value)}
+                    aria-label={t('image_script')} title={t('image_script')}>
+              <option value="manuscript">{t('image_script_ms')}</option>
+              <option value="print">{t('image_script_print')}</option>
+            </select>
+          </span>
+          <input ref={fileInput} type="file" accept="image/*" multiple hidden
+                 onChange={(e) => { addImages([...e.target.files].filter(isImage)); e.target.value = ''; }} />
           <button type="button" className="btn btn-secondary" onClick={() => { setTitle(EXAMPLE_TITLE); apply(EXAMPLE); }}>{t('example_btn')}</button>
           <button type="button" className="btn btn-ghost" onClick={() => { setWitnesses([]); setParallels([]); setBulk(''); setTitle(''); setSkipped([]); setMode('bulk'); }}>{t('clear_btn')}</button>
         </div>
@@ -106,7 +164,7 @@ export default function WitnessInput({ witnesses, setWitnesses, setParallels, ti
           <div className="format-guide" id="bulk-format">
             <h3 className="field-label">{t('format_title')}</h3>
             <ul>
-              {['format_1', 'format_2', 'format_3', 'format_4'].map((k) => <li key={k}>{t(k)}</li>)}
+              {['format_1', 'format_2', 'format_3', 'format_4', 'format_5'].map((k) => <li key={k}>{t(k)}</li>)}
             </ul>
           </div>
         </div>
@@ -146,10 +204,20 @@ export default function WitnessInput({ witnesses, setWitnesses, setParallels, ti
 
 function WitnessCard({ w, isBase, update, remove, makeBase, splitOut, picked, onPick, groups, setGroup, settleGroups, t }) {
   const [sel, setSel] = useState(false);
+  const [activeTok, setActiveTok] = useState(null);
   const textRef = useRef(null);
   const onSelect = (e) => {
     const { selectionStart: a, selectionEnd: b, value } = e.target;
     setSel(!!value.slice(a, b).trim());
+    if (w.image) setActiveTok(value.trim() ? tokenAt(value, a) : null);
+  };
+  // A box clicked in the image: select the word read there in the transcription.
+  const pickToken = (k) => {
+    const el = textRef.current, r = tokenRange(w.text, k);
+    if (!el || !r) return;
+    el.focus({ preventScroll: true });
+    el.setSelectionRange(r[0], r[1]);
+    setActiveTok(k);
   };
   return (
     <li className={`witness-card${isBase ? ' is-base' : ''}${picked ? ' is-picked' : ''}`}>
@@ -177,7 +245,8 @@ function WitnessCard({ w, isBase, update, remove, makeBase, splitOut, picked, on
         </label>
         <button type="button" className="btn btn-icon" aria-label={t('witness_remove', { name: w.name })} onClick={() => remove(w.id)}>×</button>
       </div>
-      <textarea className="witness-text" dir="rtl" lang="he" rows={3} value={w.text} aria-label={`${t('witness_text')}: ${w.name}`}
+      {w.image && <ImageReading w={w} active={activeTok} onPick={pickToken} t={t} />}
+      <textarea className="witness-text" dir="rtl" lang="he" rows={w.image ? 6 : 3} value={w.text} aria-label={`${t('witness_text')}: ${w.name}`}
                 onChange={(e) => update(w.id, { text: e.target.value })} onSelect={onSelect} ref={textRef} />
       {sel && (
         <div className="split-bar">

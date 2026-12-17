@@ -3,6 +3,15 @@ import { useI18n } from './I18n.jsx';
 
 const CONTACT_EMAIL = 'asafya007@gmail.com';
 
+/** Projects the app builds on: [i18n key, link]. */
+const CREDITS = [
+  ['credits_sefaria', 'https://www.sefaria.org'],
+  ['credits_biblia', 'https://doi.org/10.5281/zenodo.5468286'],
+  ['credits_kraken', 'https://kraken.re'],
+  ['credits_tesseract', 'https://github.com/naptha/tesseract.js'],
+  ['credits_onnx', 'https://onnxruntime.ai'],
+];
+
 const iconBase = {
   viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8,
   strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true, focusable: 'false',
@@ -203,6 +212,14 @@ export default function Footer() {
             subject={t('footer_dh_subject')}
           />
         </div>
+        <section className="footer-credits" aria-labelledby="credits-title">
+          <h2 id="credits-title" className="footer-credits__title">{t('credits_title')}</h2>
+          <ul>
+            {CREDITS.map(([key, href]) => (
+              <li key={key}><a href={href} target="_blank" rel="noopener noreferrer">{t(key)}</a></li>
+            ))}
+          </ul>
+        </section>
         <p className="footer-meta">
           <span>Synopsify</span>
           <span aria-hidden="true">·</span>
