@@ -25,7 +25,14 @@ function localMatch(text) {
     matcher.postMessage({ id, url: `${import.meta.env.BASE_URL}corpus/corpus.json`, text });
   });
 }
+/** Starts loading the local corpus (in its worker) ahead of the first search. */
+export function warmParallels() {
+  localMatch('').catch(() => {});
+}
+
 const WAIT_MS = 1200; // let the user finish pasting before asking Sefaria
+const FIRST_WAIT_MS = 300; // the first search: the text was just pasted whole
+let searchedOnce = false;
 const SHOWN = 5;
 
 const GROUP = { mishnah: 'משנה', tosefta: 'תוספתא', bavli: 'בבלי', yerushalmi: 'ירושלמי', 'midrash-halakha': 'מדרש הלכה', midrash: 'מדרש', other: 'מקבילה' };
@@ -35,7 +42,7 @@ const GROUP = { mishnah: 'משנה', tosefta: 'תוספתא', bavli: 'בבלי',
  * parallels the user collected (pasted under a "מקבילות" heading, added from Sefaria, or typed in)
  * and, once there is a text to search with, automatic suggestions from Sefaria.
  */
-export default function ParallelsPanel({ syn, parallels, setParallels, onToast }) {
+export default function ParallelsPanel({ syn, parallels, setParallels, onToast, onHome }) {
   const { t } = useI18n();
   const update = (id, patch) => setParallels((ps) => ps.map((p) => (p.id === id ? { ...p, ...patch } : p)));
   const remove = (id) => setParallels((ps) => ps.filter((p) => p.id !== id));
@@ -53,7 +60,7 @@ export default function ParallelsPanel({ syn, parallels, setParallels, onToast }
         </ol>
       )}
       <button type="button" className="btn btn-secondary add-witness" onClick={addEmpty}>+ {t('add_parallel')}</button>
-      {syn ? <Suggestions syn={syn} parallels={parallels} setParallels={setParallels} onToast={onToast} />
+      {syn ? <Suggestions syn={syn} parallels={parallels} setParallels={setParallels} onToast={onToast} onHome={onHome} />
         : <p className="panel-hint parallels-wait">{t('par_wait')}</p>}
     </section>
   );
@@ -77,7 +84,7 @@ function ParallelCard({ p, update, remove, t }) {
 const sefariaUrl = (ref) => `https://www.sefaria.org/${encodeURIComponent(ref.replace(/ /g, '_')).replace(/%3A/g, ':')}?lang=he`;
 
 /** Possible parallels in rabbinic literature, found automatically on Sefaria. */
-function Suggestions({ syn, parallels, setParallels, onToast }) {
+function Suggestions({ syn, parallels, setParallels, onToast, onHome }) {
   const { t } = useI18n();
   const phrases = useMemo(() => queryPhrases(syn), [syn.N, syn.slots]); // eslint-disable-line react-hooks/exhaustive-deps
   const key = phrases.join('|');
@@ -96,9 +103,14 @@ function Suggestions({ syn, parallels, setParallels, onToast }) {
       findParallels(syn, { phrases, local: localMatch, signal: ctl.signal, onProgress: (d, n) => setProgress(d / n) })
         .then((r) => { cache.set(key, r); setState({ status: 'done', ...r }); })
         .catch((e) => { if (e.name !== 'AbortError') setState({ status: 'error' }); });
-    }, WAIT_MS);
+    }, searchedOnce ? WAIT_MS : FIRST_WAIT_MS);
+    searchedOnce = true;
     return () => { clearTimeout(h); ctl.abort(); };
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // the passage the text was identified as: the app can name the edition after it
+  const homeRef = state.status === 'done' ? state.home?.[0]?.heRef : null;
+  useEffect(() => { if (homeRef && onHome) onHome(homeRef); }, [homeRef]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const added = new Set(parallels.filter((w) => w.sefaria).map((w) => w.sefaria));
 

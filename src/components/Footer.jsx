@@ -188,11 +188,14 @@ function ContactCard({ icon: Icon, tone, title, text, action, subject, body }) {
   );
 }
 
-export default function Footer() {
+/**
+ * On the landing page the whole footer; on the working pages one line, with the contact cards and
+ * the credits folded under it.
+ */
+export default function Footer({ compact = false }) {
   const { t } = useI18n();
-  return (
-    <footer className="site-footer">
-      <div className="wrap footer-inner">
+  const more = (
+    <>
         <div className="contact-grid">
           <ContactCard
             icon={BugIcon}
@@ -220,6 +223,9 @@ export default function Footer() {
             ))}
           </ul>
         </section>
+    </>
+  );
+  const meta = (
         <p className="footer-meta">
           <span>Synopsify</span>
           <span aria-hidden="true">·</span>
@@ -227,6 +233,25 @@ export default function Footer() {
           <span aria-hidden="true">·</span>
           <span className="footer-meta__email" dir="ltr">{CONTACT_EMAIL}</span>
         </p>
+  );
+  if (compact) {
+    return (
+      <footer className="site-footer site-footer--compact">
+        <div className="wrap footer-inner">
+          <details className="footer-more">
+            <summary>{t('footer_more')}</summary>
+            {more}
+          </details>
+          {meta}
+        </div>
+      </footer>
+    );
+  }
+  return (
+    <footer className="site-footer">
+      <div className="wrap footer-inner">
+        {more}
+        {meta}
       </div>
     </footer>
   );

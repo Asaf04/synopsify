@@ -87,3 +87,116 @@ export function tokenRange(text, k) {
   while ((m = re.exec(text))) { if (i++ === k) return [m.index, m.index + m[0].length]; }
   return null;
 }
+
+// ---- reviewing a reading: editing one word, and its certainty (the circle ֯ of the notation) ----
+
+const DOUBT = '֯';
+const LETTER = /[א-ת]/;
+const MARK = /[֑-ׇ]/;
+
+/** `text` with token k replaced by `value` (trimmed; empty removes the token). */
+export function replaceToken(text, k, value) {
+  const r = tokenRange(text, k);
+  if (!r) return text;
+  const v = value.trim();
+  if (v) return text.slice(0, r[0]) + v + text.slice(r[1]);
+  // removing: take the space after it (or before it, at the end of a line)
+  let a = r[0], b = r[1];
+  if (/[ \t]/.test(text[b] || '')) b++;
+  else if (/[ \t]/.test(text[a - 1] || '')) a--;
+  return text.slice(0, a) + text.slice(b);
+}
+
+/**
+ * The letters of a word, each with its marks: [{ letter, marks, doubt }]. Characters that are not
+ * letters (punctuation, an abbreviation's geresh) come as items with letter: false.
+ */
+export function lettersOf(word) {
+  const out = [];
+  for (const ch of word) {
+    if (ch === DOUBT && out.length) out.at(-1).doubt = true;
+    else if (MARK.test(ch) && out.length) out.at(-1).marks += ch;
+    else out.push({ ch, marks: '', doubt: false, letter: LETTER.test(ch) });
+  }
+  return out;
+}
+
+const joinLetters = (ls) => ls.map((l) => l.ch + l.marks + (l.doubt ? DOUBT : '')).join('');
+
+/** Does the word carry a doubt circle? */
+export const hasDoubt = (word) => word.includes(DOUBT);
+
+/** The word with the circle on every letter (on = true) or on none. */
+export function setDoubt(word, on) {
+  return joinLetters(lettersOf(word).map((l) => ({ ...l, doubt: on && l.letter })));
+}
+
+/** The word with the circle on letter i (index into lettersOf) switched. */
+export function toggleLetterDoubt(word, i) {
+  return joinLetters(lettersOf(word).map((l, j) => (j === i && l.letter ? { ...l, doubt: !l.doubt } : l)));
+}
+
+// ---- joining and splitting words (the transcription and the boxes they were read from) ----
+
+/** `text` with token k and token k+1 joined into one word (the space or line break between them removed). */
+export function joinTokens(text, k) {
+  const a = tokenRange(text, k), b = tokenRange(text, k + 1);
+  if (!a || !b) return text;
+  return text.slice(0, a[1]) + text.slice(b[0]);
+}
+
+/** `text` with token k split in two after its first `at` characters. */
+export function splitToken(text, k, at) {
+  const r = tokenRange(text, k);
+  if (!r || at <= 0 || at >= r[1] - r[0]) return text;
+  return text.slice(0, r[0] + at) + ' ' + text.slice(r[0] + at);
+}
+
+const letterCount = (s) => (s.match(/[א-ת]/g) || []).length;
+
+/** Re-number the confirmed words after words were merged or split at index i (delta: -1 or +1). */
+function shiftSure(sure, i, delta, keep) {
+  const out = [];
+  for (const s of sure || []) {
+    if (s < i || (s === i && keep)) out.push(s);
+    else if (s > i + (delta < 0 ? 1 : 0)) out.push(s + delta);
+  }
+  return out;
+}
+
+/**
+ * The reading with words i and i+1 merged into one: their texts joined, one box around both (if
+ * they are on the same line; otherwise the first word's box), the lower confidence.
+ */
+export function mergeWords(reading, i) {
+  const ws = reading.words, a = ws[i], b = ws[i + 1];
+  if (!a || !b) return reading;
+  const box = a.line === b.line
+    ? [Math.min(a.box[0], b.box[0]), Math.min(a.box[1], b.box[1]), Math.max(a.box[2], b.box[2]), Math.max(a.box[3], b.box[3])]
+    : a.box;
+  const merged = { ...a, text: a.text + b.text, conf: Math.min(a.conf, b.conf), box };
+  const sure = reading.sure || [];
+  const bothSure = sure.includes(i) && sure.includes(i + 1);
+  return { ...reading, words: [...ws.slice(0, i), merged, ...ws.slice(i + 2)], sure: shiftSure(sure, i, -1, bothSure) };
+}
+
+/**
+ * The reading with word i split into two words with texts `first` and `second` (reading order).
+ * Hebrew runs right to left, so the first part takes the right side of the box, in proportion to
+ * its letters.
+ */
+export function splitWord(reading, i, first, second) {
+  const w = reading.words[i];
+  if (!w) return reading;
+  const [x0, y0, x1, y1] = w.box;
+  const n1 = letterCount(first), n2 = letterCount(second);
+  const frac = n1 + n2 ? n1 / (n1 + n2) : 0.5;
+  const cut = Math.round(x1 - frac * (x1 - x0));
+  const a = { ...w, text: first, box: [cut, y0, x1, y1] };
+  const b = { ...w, text: second, box: [x0, y0, cut, y1] };
+  const sure = reading.sure || [];
+  const wasSure = sure.includes(i);
+  const shifted = shiftSure(sure, i, +1, wasSure);
+  if (wasSure) shifted.push(i + 1);
+  return { ...reading, words: [...reading.words.slice(0, i), a, b, ...reading.words.slice(i + 1)], sure: shifted.sort((p, q) => p - q) };
+}

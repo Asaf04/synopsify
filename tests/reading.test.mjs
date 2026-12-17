@@ -38,3 +38,57 @@ test('token under the caret, and the characters of a token', () => {
   assert.deepEqual(tokenRange(text, 2), [13, 15]);
   assert.equal(tokenRange(text, 9), null);
 });
+
+test('replaceToken edits, splits and removes one word', async () => {
+  const { replaceToken } = await import('../src/lib/reading.js');
+  assert.equal(replaceToken('אבג דהו\nזחט', 1, 'דה'), 'אבג דה\nזחט');
+  assert.equal(replaceToken('אבג דהו זחט', 1, ' ד הו '), 'אבג ד הו זחט');
+  assert.equal(replaceToken('אבג דהו זחט', 1, ''), 'אבג זחט');
+  assert.equal(replaceToken('אבג דהו', 1, ''), 'אבג');
+  assert.equal(replaceToken('אבג', 5, 'x'), 'אבג');
+});
+
+test('doubt circles: whole word, single letter, marks kept', async () => {
+  const { setDoubt, toggleLetterDoubt, hasDoubt, lettersOf } = await import('../src/lib/reading.js');
+  const C = '֯';
+  assert.equal(setDoubt('מלמד', true), `מ${C}ל${C}מ${C}ד${C}`);
+  assert.equal(setDoubt(`מ${C}למד`, false), 'מלמד');
+  assert.equal(setDoubt("ר'", true), `ר${C}'`, 'the geresh gets no circle');
+  assert.equal(toggleLetterDoubt('מלמד', 1), `מל${C}מד`);
+  assert.equal(toggleLetterDoubt(`מל${C}מד`, 1), 'מלמד');
+  assert.equal(toggleLetterDoubt('בָּא', 0), `בָּ${C}א`, 'circle after the letter\'s vowel');
+  assert.ok(hasDoubt(`א${C}`) && !hasDoubt('א'));
+  assert.equal(lettersOf(`בָּ${C}א`).length, 2);
+});
+
+test('joinTokens and splitToken', async () => {
+  const { joinTokens, splitToken } = await import('../src/lib/reading.js');
+  assert.equal(joinTokens('אב גד הו', 0), 'אבגד הו');
+  assert.equal(joinTokens('אב\nגד הו', 0), 'אבגד הו', 'a word broken over a line');
+  assert.equal(joinTokens('אב גד', 1), 'אב גד', 'no next word');
+  assert.equal(splitToken('אבגד הו', 0, 2), 'אב גד הו');
+  assert.equal(splitToken('אבגד', 0, 0), 'אבגד');
+  assert.equal(splitToken('אבגד', 0, 4), 'אבגד');
+});
+
+test('mergeWords and splitWord keep boxes and confirmations', async () => {
+  const { mergeWords, splitWord } = await import('../src/lib/reading.js');
+  const reading = {
+    words: [
+      { text: 'אב', conf: 90, box: [200, 0, 300, 20], line: 0 },
+      { text: 'גד', conf: 40, box: [100, 2, 180, 22], line: 0 },
+      { text: 'הו', conf: 95, box: [0, 0, 80, 20], line: 0 },
+    ],
+    sure: [0, 2],
+  };
+  const m = mergeWords(reading, 0);
+  assert.equal(m.words.length, 2);
+  assert.deepEqual(m.words[0], { text: 'אבגד', conf: 40, box: [100, 0, 300, 22], line: 0 });
+  assert.deepEqual(m.sure, [1], 'word 2 is now word 1; the merged word was not fully confirmed');
+
+  const s = splitWord(m, 0, 'אב', 'גד');
+  assert.equal(s.words.length, 3);
+  assert.deepEqual(s.words[0].box, [200, 0, 300, 22], 'first part on the right');
+  assert.deepEqual(s.words[1].box, [100, 0, 200, 22]);
+  assert.deepEqual(s.sure, [2]);
+});
