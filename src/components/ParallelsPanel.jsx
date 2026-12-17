@@ -53,7 +53,8 @@ export default function ParallelsPanel({ syn, parallels, setParallels, onToast }
         </ol>
       )}
       <button type="button" className="btn btn-secondary add-witness" onClick={addEmpty}>+ {t('add_parallel')}</button>
-      {syn && <Suggestions syn={syn} parallels={parallels} setParallels={setParallels} onToast={onToast} />}
+      {syn ? <Suggestions syn={syn} parallels={parallels} setParallels={setParallels} onToast={onToast} />
+        : <p className="panel-hint parallels-wait">{t('par_wait')}</p>}
     </section>
   );
 }
@@ -149,7 +150,7 @@ function Suggestions({ syn, parallels, setParallels, onToast }) {
                 <li key={p.ref} className="par-item">
                   <div className="par-main" dir="rtl">
                     <a className="par-ref" href={p.url} target="_blank" rel="noreferrer">{p.heRef}</a>
-                    <span className={`par-cat par-cat--${p.category}`}>{GROUP[p.category]}</span>
+                    <span className={`par-cat par-cat--${p.category}`}>{t(`cat_${GROUP[p.category] ? p.category : 'other'}`)}</span>
                     {p.snippet && <q className="par-snippet">{p.snippet}</q>}
                     {!p.snippet && p.words && <span className="par-snippet par-words">{t('par_words')} {p.words.slice(0, 8).join(' · ')}</span>}
                   </div>

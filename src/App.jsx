@@ -44,7 +44,7 @@ export default function App() {
       worker.current.onmessage = (e) => {
         if (e.data.id !== reqId.current) return;
         setBusy(false);
-        if (e.data.error) setToast({ id: Date.now(), text: e.data.error, kind: 'error' });
+        if (e.data.error) { console.error(e.data.error); setToast({ id: Date.now(), text: t('align_error'), kind: 'error' }); }
         else { setSyn(e.data.syn); setSelected(null); }
       };
       worker.current.postMessage({ id, title, witnesses: aligned.map(({ name, siglum, group, text }) => ({ name, siglum, group, text })) });
@@ -135,7 +135,7 @@ export default function App() {
                     {tab === 'words' && (
                       <label className="check"><input type="checkbox" checked={compact} onChange={(e) => setCompact(e.target.checked)} />{t('compact')}</label>
                     )}
-                    <button type="button" className="btn btn-primary" onClick={exportXlsx}>
+                    <button type="button" className="btn btn-primary" onClick={exportXlsx} title={t('export_hint')}>
                       <DownloadIcon className="icon" /><span>{t('export_xlsx')}</span>
                     </button>
                   </div>
@@ -145,6 +145,7 @@ export default function App() {
                     <p className="panel-hint">{t('edit_hint')}</p>
                     {selected && (
                       <div className="button-row move-bar">
+                        <span className="move-bar__word">{t('selected_word')} <strong dir="rtl" lang="he">{syn.slots[selected.w][selected.i]}</strong></span>
                         <button type="button" className="btn btn-secondary" onClick={() => move(-1)}>→ {t('move_prev')}</button>
                         <button type="button" className="btn btn-secondary" onClick={() => move(1)}>{t('move_next')} ←</button>
                       </div>
@@ -153,6 +154,7 @@ export default function App() {
                     <Legend syn={syn} />
                   </>
                 )}
+                {tab !== 'words' && <p className="panel-hint">{t(`${tab}_hint`)}</p>}
                 {tab === 'units' && <UnitsView syn={syn} />}
                 {tab === 'variants' && <VariantsView syn={syn} />}
                 {tab === 'sources' && <SourcesView witnesses={witnesses} />}

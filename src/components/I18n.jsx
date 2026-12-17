@@ -10,6 +10,7 @@ export function I18nProvider({ children }) {
     const root = document.documentElement;
     root.lang = lang;
     root.dir = dirOf(lang);
+    document.title = translate(lang, 'doc_title');
     storeLang(lang);
   }, [lang]);
 

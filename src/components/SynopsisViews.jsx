@@ -54,7 +54,7 @@ export function WordSynopsis({ syn, compact, selected, onSelect, onToggleUnit })
             {hasGroups ? <><th className="syn-group" /><th className="syn-name">{t('row_num')}</th></> : <th className="syn-name">{t('row_num')}</th>}
             {cols.map((i) => (
               <td key={i} data-col={i} className={unitEnd.has(i) ? 'is-unit-end' : ''}>
-                <button type="button" className="syn-num-btn" onClick={() => onToggleUnit(i)} title={t('edit_hint')}>{i + 1}</button>
+                <button type="button" className="syn-num-btn" onClick={() => onToggleUnit(i)} title={t('num_title')}>{i + 1}</button>
               </td>
             ))}
           </tr>

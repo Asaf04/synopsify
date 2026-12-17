@@ -1297,3 +1297,36 @@ table.synopsis {
 
 .parallels-panel .parallels { margin-block-start: 1.5rem; }
 .par-open { font-size: var(--fs-sm); color: var(--ink); white-space: nowrap; align-self: center; }
+
+/* ---------- Guidance: how-it-works steps, paste format, labelled witness fields ---------- */
+.steps {
+  margin-block: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--ink-soft);
+  border-radius: var(--r-sm);
+  color: var(--text);
+}
+.steps__list {
+  margin: var(--sp-2) 0 0;
+  padding-inline-start: 1.4em;
+  display: grid;
+  gap: var(--sp-1);
+  font-size: var(--fs-sm);
+}
+.steps__list li::marker { font-weight: 700; color: var(--ink); }
+.format-guide {
+  margin-block-start: var(--sp-2);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+.format-guide ul { margin: var(--sp-1) 0 0; padding-inline-start: 1.25em; display: grid; gap: 2px; }
+.witness-card__head { align-items: flex-end; }
+.witness-field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.witness-field__label { font-size: var(--fs-xs); font-weight: 600; color: var(--text-muted); }
+.witness-field > input { inline-size: 100%; flex: none; }
+.witness-field--name { flex: 1 1 12rem; }
+.witness-field--siglum { flex: none; inline-size: 4.5rem; }
+.witness-field--group { flex: 0 1 9rem; }
+.move-bar__word { align-self: center; font-size: var(--fs-sm); color: var(--text-muted); }
+.move-bar__word strong { font-family: var(--font-text); font-size: var(--fs-text); color: var(--text); }
+.parallels-wait { margin-block-start: var(--sp-3); }

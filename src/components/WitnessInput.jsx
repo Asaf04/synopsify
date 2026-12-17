@@ -58,11 +58,18 @@ export default function WitnessInput({ witnesses, setWitnesses, setParallels, ti
           <button type="button" className="btn btn-ghost" onClick={() => { setWitnesses([]); setParallels([]); setBulk(''); setTitle(''); setSkipped([]); setMode('bulk'); }}>{t('clear_btn')}</button>
         </div>
       </div>
-      <p className="panel-hint">{t('input_hint')}</p>
+      <div className="steps" aria-labelledby="steps-title">
+        <h3 className="field-label" id="steps-title">{t('steps_title')}</h3>
+        <ol className="steps__list">
+          {['step1', 'step2', 'step3', 'step4'].map((k) => <li key={k}>{t(k)}</li>)}
+        </ol>
+      </div>
 
       <div className="field">
         <label className="field-label" htmlFor="ed-title">{t('title_label')}</label>
-        <input id="ed-title" className="input" dir="rtl" value={title} placeholder={t('title_placeholder')} onChange={(e) => setTitle(e.target.value)} />
+        <input id="ed-title" className="input" dir="rtl" value={title} placeholder={t('title_placeholder')}
+               aria-describedby="ed-title-hint" onChange={(e) => setTitle(e.target.value)} />
+        <p className="panel-hint" id="ed-title-hint">{t('title_hint')}</p>
       </div>
 
       <div className="tabs" role="tablist">
@@ -74,11 +81,18 @@ export default function WitnessInput({ witnesses, setWitnesses, setParallels, ti
         <div className="tab-panel">
           <textarea id="bulk" className="bulk-paste" dir="rtl" lang="he" rows={12} value={bulk}
                     placeholder={t('bulk_placeholder')} onChange={(e) => onBulkChange(e.target.value)}
-                    onPaste={onBulkPaste} aria-label={t('mode_bulk')} />
-          <p className="panel-hint">{t('bulk_auto')}</p>
+                    onPaste={onBulkPaste} aria-label={t('mode_bulk')} aria-describedby="bulk-auto bulk-format" />
+          <p className="panel-hint" id="bulk-auto">{t('bulk_auto')}</p>
+          <div className="format-guide" id="bulk-format">
+            <h3 className="field-label">{t('format_title')}</h3>
+            <ul>
+              {['format_1', 'format_2', 'format_3', 'format_4'].map((k) => <li key={k}>{t(k)}</li>)}
+            </ul>
+          </div>
         </div>
       ) : (
         <div className="tab-panel">
+          <p className="panel-hint">{aligned.length ? t('cards_hint') : t('cards_empty')}</p>
           {skipped.length > 0 && (
             <p className="notice">{t('skipped_labels', { n: skipped.length })} <span dir="auto">{skipped.join(' · ')}</span></p>
           )}
@@ -98,10 +112,19 @@ function WitnessCard({ w, isBase, update, remove, makeBase, t }) {
   return (
     <li className={`witness-card${isBase ? ' is-base' : ''}`}>
       <div className="witness-card__head">
-        <input className="witness-name" dir="rtl" value={w.name} aria-label={t('witness_name')} onChange={(e) => update(w.id, { name: e.target.value })} />
-        <input className="witness-siglum" dir="auto" value={w.siglum} placeholder={t('witness_siglum')} aria-label={t('witness_siglum')} onChange={(e) => update(w.id, { siglum: e.target.value })} />
-        <input className="witness-group" dir="rtl" value={w.group} aria-label={t('witness_group')} onChange={(e) => update(w.id, { group: e.target.value })} />
-        <label className="witness-base">
+        <label className="witness-field witness-field--name">
+          <span className="witness-field__label">{t('witness_name')}</span>
+          <input className="witness-name" dir="rtl" value={w.name} onChange={(e) => update(w.id, { name: e.target.value })} />
+        </label>
+        <label className="witness-field witness-field--siglum">
+          <span className="witness-field__label">{t('witness_siglum')}</span>
+          <input className="witness-siglum" dir="auto" value={w.siglum} onChange={(e) => update(w.id, { siglum: e.target.value })} />
+        </label>
+        <label className="witness-field witness-field--group">
+          <span className="witness-field__label">{t('witness_group')}</span>
+          <input className="witness-group" dir="rtl" value={w.group} onChange={(e) => update(w.id, { group: e.target.value })} />
+        </label>
+        <label className="witness-base" title={t('witness_base_title')}>
           <input type="radio" name="base" checked={!!isBase} onChange={() => makeBase(w.id)} />
           {t('witness_base')}
         </label>
