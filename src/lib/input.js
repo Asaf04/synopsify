@@ -193,3 +193,19 @@ export function autoSiglum(name, taken = new Set()) {
   }
   return s;
 }
+
+/**
+ * Take the selection [start, end) out of a witness text, to make a witness of its own. When the
+ * selection opens with a line that looks like a witness name ("וטיקן 130") followed by longer text,
+ * that line becomes the new witness's name.
+ * @returns {{ rest: string, name: string|null, text: string }}
+ */
+export function splitSelection(text, start, end) {
+  const before = text.slice(0, start), after = text.slice(end);
+  const gap = /\n\s*$/.test(before) || /^\s*\n/.test(after) ? '\n' : ' ';
+  const rest = [before.trimEnd(), after.trimStart()].filter(Boolean).join(gap);
+  const lines = text.slice(start, end).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  let name = null;
+  if (lines.length > 1 && looksLikeName(lines[0]) && lines[1].length > lines[0].length) name = lines.shift();
+  return { rest, name, text: lines.join('\n') };
+}

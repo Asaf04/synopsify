@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { useI18n } from './I18n.jsx';
-import { parsePasted } from '../lib/input.js';
+import { parsePasted, splitSelection } from '../lib/input.js';
 import { EXAMPLE, EXAMPLE_TITLE } from '../lib/example.js';
+import { groupNames, moveToGroup, keepGroupsTogether, renameGroup, moveGroup, canMoveGroup } from '../lib/groups.js';
 
 let nextId = 1;
 export const withIds = (list) => list.map((w) => ({ id: nextId++, siglum: '', ...w }));
@@ -43,8 +44,27 @@ export default function WitnessInput({ witnesses, setWitnesses, setParallels, ti
     apply(value);
   };
   const update = (id, patch) => setWitnesses((ws) => ws.map((w) => (w.id === id ? { ...w, ...patch } : w)));
-  const remove = (id) => setWitnesses((ws) => ws.filter((w) => w.id !== id));
-  const makeBase = (id) => setWitnesses((ws) => [ws.find((w) => w.id === id), ...ws.filter((w) => w.id !== id)]);
+  const remove = (id) => { setWitnesses((ws) => ws.filter((w) => w.id !== id)); setPicked((p) => { const n = new Set(p); n.delete(id); return n; }); };
+  const makeBase = (id) => setWitnesses((ws) => keepGroupsTogether([ws.find((w) => w.id === id), ...ws.filter((w) => w.id !== id)]));
+  // Witnesses ticked for a group move, and the group fields' list of existing groups.
+  const [picked, setPicked] = useState(() => new Set());
+  const groups = groupNames(witnesses);
+  const togglePick = (id) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const movePicked = (ids, group) => { setWitnesses((ws) => moveToGroup(ws, ids, group)); setPicked(new Set()); };
+  // A group typed or picked in a card: gather that group's witnesses together once the name is settled.
+  const setGroup = (id, group, settle) => setWitnesses((ws) => {
+    const next = ws.map((w) => (w.id === id ? { ...w, group } : w));
+    return settle ? keepGroupsTogether(next) : next;
+  });
+  const settleGroups = () => setWitnesses((ws) => keepGroupsTogether(ws));
+  // Move the selected part of a witness's text into a new witness right after it.
+  const splitOut = (id, start, end) => setWitnesses((ws) => {
+    const k = ws.findIndex((w) => w.id === id);
+    const { rest, name, text } = splitSelection(ws[k].text, start, end);
+    if (!text) return ws;
+    const created = withIds([{ name: name || t('new_witness'), group: ws[k].group, role: 'witness', text }]);
+    return [...ws.slice(0, k), { ...ws[k], text: rest }, ...created, ...ws.slice(k + 1)];
+  });
   const add = () => setWitnesses((ws) => [...ws, ...withIds([{ name: t('new_witness'), group: ws.at(-1)?.group || 'משנה', role: 'witness', text: '' }])]);
 
   const aligned = witnesses;
@@ -96,9 +116,25 @@ export default function WitnessInput({ witnesses, setWitnesses, setParallels, ti
           {skipped.length > 0 && (
             <p className="notice">{t('skipped_labels', { n: skipped.length })} <span dir="auto">{skipped.join(' · ')}</span></p>
           )}
+          {picked.size > 0 && (
+            <GroupBar n={picked.size} groups={groups} t={t}
+                      onMove={(g) => movePicked([...picked], g)} onCancel={() => setPicked(new Set())}
+                      onAll={() => setPicked(new Set(witnesses.map((w) => w.id)))} />
+          )}
+          <datalist id="group-options">{groups.map((g) => <option key={g} value={g} />)}</datalist>
           <ol className="witness-list">
             {aligned.map((w, k) => (
-              <WitnessCard key={w.id} w={w} isBase={k === 0} update={update} remove={remove} makeBase={makeBase} t={t} />
+              <Fragment key={w.id}>
+                {w.group !== aligned[k - 1]?.group && (
+                  <GroupHead name={w.group} first={k === 0} t={t}
+                             canUp={canMoveGroup(witnesses, w.group, -1)} canDown={canMoveGroup(witnesses, w.group, 1)}
+                             onMove={(dir) => setWitnesses((ws) => moveGroup(ws, w.group, dir))}
+                             onRename={(to) => setWitnesses((ws) => renameGroup(ws, w.group, to))} />
+                )}
+                <WitnessCard w={w} isBase={k === 0} update={update} remove={remove} makeBase={makeBase} splitOut={splitOut}
+                             picked={picked.has(w.id)} onPick={() => togglePick(w.id)} groups={groups}
+                             setGroup={setGroup} settleGroups={settleGroups} t={t} />
+              </Fragment>
             ))}
           </ol>
           <button type="button" className="btn btn-secondary add-witness" onClick={add}>+ {t('add_witness')}</button>
@@ -108,10 +144,19 @@ export default function WitnessInput({ witnesses, setWitnesses, setParallels, ti
   );
 }
 
-function WitnessCard({ w, isBase, update, remove, makeBase, t }) {
+function WitnessCard({ w, isBase, update, remove, makeBase, splitOut, picked, onPick, groups, setGroup, settleGroups, t }) {
+  const [sel, setSel] = useState(false);
+  const textRef = useRef(null);
+  const onSelect = (e) => {
+    const { selectionStart: a, selectionEnd: b, value } = e.target;
+    setSel(!!value.slice(a, b).trim());
+  };
   return (
-    <li className={`witness-card${isBase ? ' is-base' : ''}`}>
+    <li className={`witness-card${isBase ? ' is-base' : ''}${picked ? ' is-picked' : ''}`}>
       <div className="witness-card__head">
+        <label className="witness-pick" title={t('pick_title')}>
+          <input type="checkbox" checked={picked} onChange={onPick} aria-label={t('pick_aria', { name: w.name })} />
+        </label>
         <label className="witness-field witness-field--name">
           <span className="witness-field__label">{t('witness_name')}</span>
           <input className="witness-name" dir="rtl" value={w.name} onChange={(e) => update(w.id, { name: e.target.value })} />
@@ -122,7 +167,9 @@ function WitnessCard({ w, isBase, update, remove, makeBase, t }) {
         </label>
         <label className="witness-field witness-field--group">
           <span className="witness-field__label">{t('witness_group')}</span>
-          <input className="witness-group" dir="rtl" value={w.group} onChange={(e) => update(w.id, { group: e.target.value })} />
+          <input className="witness-group" dir="rtl" value={w.group} list="group-options" title={t('group_field_title')}
+                 onChange={(e) => setGroup(w.id, e.target.value, groups.includes(e.target.value) && e.target.value !== w.group)}
+                 onBlur={settleGroups} />
         </label>
         <label className="witness-base" title={t('witness_base_title')}>
           <input type="radio" name="base" checked={!!isBase} onChange={() => makeBase(w.id)} />
@@ -131,7 +178,69 @@ function WitnessCard({ w, isBase, update, remove, makeBase, t }) {
         <button type="button" className="btn btn-icon" aria-label={t('witness_remove', { name: w.name })} onClick={() => remove(w.id)}>×</button>
       </div>
       <textarea className="witness-text" dir="rtl" lang="he" rows={3} value={w.text} aria-label={`${t('witness_text')}: ${w.name}`}
-                onChange={(e) => update(w.id, { text: e.target.value })} />
+                onChange={(e) => update(w.id, { text: e.target.value })} onSelect={onSelect} ref={textRef} />
+      {sel && (
+        <div className="split-bar">
+          <button type="button" className="btn btn-secondary btn-sm"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => { const el = textRef.current; splitOut(w.id, el.selectionStart, el.selectionEnd); setSel(false); }}>
+            {t('split_btn')}
+          </button>
+          <span className="panel-hint">{t('split_hint')}</span>
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** Shown while witnesses are ticked: move them into an existing group or a new one. */
+function GroupBar({ n, groups, onMove, onCancel, onAll, t }) {
+  const [target, setTarget] = useState(groups[0] || '');
+  const [fresh, setFresh] = useState('');
+  return (
+    <div className="group-bar" role="group" aria-label={t('picked_n', { n })}>
+      <strong className="group-bar__count">{t('picked_n', { n })}</strong>
+      <div className="group-bar__row">
+        <label className="group-bar__label" htmlFor="group-target">{t('move_to_group')}</label>
+        <select id="group-target" className="input group-bar__input" dir="rtl" value={target} onChange={(e) => setTarget(e.target.value)}>
+          {groups.map((g) => <option key={g} value={g}>{g}</option>)}
+        </select>
+        <button type="button" className="btn btn-primary btn-sm" onClick={() => onMove(target)}>{t('move_btn')}</button>
+      </div>
+      <form className="group-bar__row" onSubmit={(e) => { e.preventDefault(); if (fresh.trim()) onMove(fresh); }}>
+        <label className="group-bar__label" htmlFor="group-new">{t('new_group')}</label>
+        <input id="group-new" className="input group-bar__input" dir="rtl" value={fresh} placeholder={t('new_group_placeholder')}
+               onChange={(e) => setFresh(e.target.value)} />
+        <button type="submit" className="btn btn-primary btn-sm" disabled={!fresh.trim()}>{t('new_group_btn')}</button>
+      </form>
+      <div className="group-bar__row">
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onAll}>{t('pick_all')}</button>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onCancel}>{t('pick_none')}</button>
+      </div>
+    </div>
+  );
+}
+
+/** Heading above a group's witnesses: rename the group, or move it up or down among the groups. */
+function GroupHead({ name, first, canUp, canDown, onMove, onRename, t }) {
+  const [draft, setDraft] = useState(name);
+  useEffect(() => setDraft(name), [name]);
+  const commit = () => { if (draft.trim() && draft.trim() !== name) onRename(draft); else setDraft(name); };
+  return (
+    <li className="witness-group-head">
+      <label className="witness-group-head__name">
+        <span className="witness-field__label">{t('group_name')}</span>
+        <input className="input" dir="rtl" value={draft} title={t('group_rename_title')}
+               onChange={(e) => setDraft(e.target.value)} onBlur={commit}
+               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commit(); } if (e.key === 'Escape') setDraft(name); }} />
+      </label>
+      <div className="witness-group-head__moves" role="group" aria-label={t('group_order')}>
+        <button type="button" className="btn btn-secondary btn-sm" disabled={!canUp} onClick={() => onMove(-1)}
+                aria-label={t('group_up_aria', { name })}>↑ {t('group_up')}</button>
+        <button type="button" className="btn btn-secondary btn-sm" disabled={!canDown} onClick={() => onMove(1)}
+                aria-label={t('group_down_aria', { name })}>↓ {t('group_down')}</button>
+      </div>
+      {first && <span className="panel-hint witness-group-head__note">{t('group_base_first')}</span>}
     </li>
   );
 }

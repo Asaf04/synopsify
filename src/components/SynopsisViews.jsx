@@ -78,7 +78,7 @@ export function WordSynopsis({ syn, compact, selected, onSelect, onToggleUnit })
               if (isSel) cls.push('is-selected');
               cells.push(
                 <td key={i} data-col={i} className={cls.join(' ')} colSpan={sp ? sp.e - sp.s + 1 : undefined}
-                    onClick={() => (v != null && !sp ? onSelect(isSel ? null : { w: k, i }) : onSelect(null))}
+                    onClick={() => onSelect(v != null && !isSel ? { w: k, i } : null)}
                     aria-selected={isSel || undefined}>
                   {v == null ? '—' : <Reading text={v} />}
                 </td>,

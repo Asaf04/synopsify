@@ -141,15 +141,59 @@ export function variantList(syn) {
   return out;
 }
 
+/** The columns [s, e] taken by the reading in row w at column i (a reading may span several). */
+export function extent(syn, w, i) {
+  const sp = syn.spans[w].find((x) => x.s <= i && i <= x.e);
+  return sp ? [sp.s, sp.e] : [i, i];
+}
+
+const used = (syn, w, j) => syn.slots[w][j] != null || syn.covered[w][j];
+const free = (syn, w, j) => j >= 0 && j < syn.N && !used(syn, w, j);
+const lastUsed = (syn, w) => { let j = syn.N - 1; while (j >= 0 && !used(syn, w, j)) j--; return j; };
+
+/** Move every reading of row w within columns [from, to] by d columns (the target columns must be free). */
+function shiftRow(syn, w, from, to, d) {
+  const slots = syn.slots.map((r) => r.slice());
+  const row = slots[w];
+  const moved = syn.slots[w].slice(from, to + 1);
+  for (let j = from; j <= to; j++) row[j] = null;
+  moved.forEach((t, k) => { row[from + k + d] = t; });
+  const spans = syn.spans.map((l, k) => (k !== w ? l : l.map((x) => (
+    x.s >= from && x.e <= to ? { s: x.s + d, e: x.e + d, at: x.at + d } : x))));
+  return dropEmptyColumns(finish({ ...syn, slots, spans }));
+}
+
+/** Add an empty column at the end (for a row pushed past the last column). */
+function appendColumn(syn) {
+  const units = syn.units.map((u, k) => (k === syn.units.length - 1 ? [u[0], u[1], u[2] + 1] : u));
+  return finish({ ...syn, slots: syn.slots.map((r) => [...r, null]), units });
+}
+
+/** Can the reading at (w, i) move one column towards `dir`, alone (`rest` false) or with the rest of its row? */
+export function canMove(syn, w, i, dir, rest = false) {
+  if (!used(syn, w, i)) return false;
+  const [s, e] = extent(syn, w, i);
+  if (dir < 0) return free(syn, w, s - 1);
+  return rest ? true : free(syn, w, e + 1);
+}
+
 /** Move a reading one slot towards `dir` (-1 / +1) when that slot is empty: manual correction. */
 export function nudge(syn, w, i, dir) {
-  const j = i + dir;
-  if (j < 0 || j >= syn.N || syn.slots[w][j] != null || syn.slots[w][i] == null) return syn;
-  const slots = syn.slots.map((r) => r.slice());
-  slots[w][j] = slots[w][i];
-  slots[w][i] = null;
-  const spans = syn.spans.map((l, k) => (k === w ? l.filter((x) => x.at !== i) : l));
-  return dropEmptyColumns(finish({ ...syn, slots, spans }));
+  if (!canMove(syn, w, i, dir)) return syn;
+  const [s, e] = extent(syn, w, i);
+  return shiftRow(syn, w, s, e, dir);
+}
+
+/**
+ * Move a reading together with everything after it in its row one slot towards `dir`. Forward,
+ * a new column is added at the end when the row already reaches the last one.
+ */
+export function shiftRest(syn, w, i, dir) {
+  if (!canMove(syn, w, i, dir, true)) return syn;
+  const [s] = extent(syn, w, i);
+  let next = syn;
+  if (dir > 0 && lastUsed(syn, w) === syn.N - 1) next = appendColumn(syn);
+  return shiftRow(next, w, s, lastUsed(next, w), dir);
 }
 
 /** Remove columns that no witness uses (after manual moves) and fix units/spans. */

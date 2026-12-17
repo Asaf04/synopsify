@@ -1330,3 +1330,47 @@ table.synopsis {
 .move-bar__word { align-self: center; font-size: var(--fs-sm); color: var(--text-muted); }
 .move-bar__word strong { font-family: var(--font-text); font-size: var(--fs-text); color: var(--text); }
 .parallels-wait { margin-block-start: var(--sp-3); }
+.move-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); }
+.move-bar__group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.move-bar__label { font-size: var(--fs-sm); color: var(--text-muted); }
+.split-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin-block-start: var(--sp-2); }
+.split-bar .panel-hint { flex-basis: auto; }
+/* ---------- Groups: tick witnesses, move them to a group ---------- */
+.witness-pick { display: inline-flex; align-items: center; min-height: var(--control-h); padding-inline: var(--sp-1); cursor: pointer; }
+.witness-pick input { inline-size: 1.15rem; block-size: 1.15rem; accent-color: var(--ink); cursor: pointer; }
+.witness-card.is-picked { outline: 2px solid var(--ink); outline-offset: 2px; }
+.witness-group-head {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sp-2) var(--sp-3);
+  margin-block-start: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--ink-soft);
+  border-inline-start: 3px solid var(--ink);
+  border-radius: var(--r-sm);
+}
+.witness-group-head__name { display: flex; flex-direction: column; gap: 2px; flex: 0 1 16rem; min-width: 0; }
+.witness-group-head__name .input { font-weight: 700; color: var(--ink); min-height: 2.25rem; padding-block: 0.3rem; }
+.witness-group-head__moves { display: inline-flex; gap: var(--sp-2); }
+.witness-group-head__note { flex-basis: 100%; }
+.group-bar {
+  position: sticky;
+  inset-block-start: var(--sp-2);
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-4);
+  margin-block: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--ink-soft);
+  border: 1px solid var(--ink);
+  border-radius: var(--r-sm);
+  box-shadow: var(--shadow-pop);
+}
+.group-bar__count { font-size: var(--fs-sm); }
+.group-bar__row { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: 0; }
+.group-bar__label { font-size: var(--fs-sm); color: var(--text-muted); }
+.group-bar__input { inline-size: 12rem; min-height: 2rem; padding-block: 0.25rem; }

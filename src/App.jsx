@@ -8,10 +8,16 @@ import WitnessInput from './components/WitnessInput.jsx';
 import ParallelsPanel from './components/ParallelsPanel.jsx';
 import { WordSynopsis, Legend, UnitsView, VariantsView, SourcesView } from './components/SynopsisViews.jsx';
 import { DownloadIcon } from './components/Icons.jsx';
-import { toggleBoundary, nudge, finish } from './lib/synopsis.js';
+import { toggleBoundary, nudge, shiftRest, canMove, extent, finish } from './lib/synopsis.js';
 import { singleWitness } from './lib/parallels.js';
 
 const DEBOUNCE_MS = 500;
+
+/** The reading shown in the cell at (w, i); a reading spanning several slots sits at one of them. */
+function wordAt(syn, w, i) {
+  const [s, e] = extent(syn, w, i);
+  return syn.slots[w].slice(s, e + 1).find((x) => x != null) ?? '';
+}
 
 export default function App() {
   const { t } = useI18n();
@@ -56,28 +62,31 @@ export default function App() {
   useEffect(() => () => worker.current?.terminate(), []);
 
   const onToggleUnit = useCallback((i) => setSyn((s) => finish({ ...s, units: toggleBoundary(s.units, i) })), []);
-  const move = useCallback((dir) => {
+  // Move the selected word one slot (dir -1 / +1), alone or with everything after it in its row.
+  const move = useCallback((dir, rest = false) => {
     if (!selected) return;
     setSyn((s) => {
-      const next = nudge(s, selected.w, selected.i, dir);
+      const next = (rest ? shiftRest : nudge)(s, selected.w, selected.i, dir);
       if (next !== s) {
         // the selected word moved; follow it (column indices may shift when a column empties)
-        const tokIdx = s.slots[selected.w].slice(0, selected.i + 1).filter((x) => x != null).length - 1;
+        const [, e] = extent(s, selected.w, selected.i);
+        const tokIdx = s.slots[selected.w].slice(0, e + 1).filter((x) => x != null).length - 1;
         let k = -1, col = null;
         next.slots[selected.w].forEach((x, c) => { if (x != null && ++k === tokIdx) col = c; });
-        setSelected(col == null ? null : { w: selected.w, i: col });
+        setSelected(col == null ? null : { w: selected.w, i: extent(next, selected.w, col)[0] });
       }
       return next;
     });
   }, [selected]);
 
-  // Arrow keys move the selected word. In the RTL table "left" is the next slot.
+  // Arrow keys move the selected word; with Shift, everything after it moves too.
+  // In the RTL table "left" is the next slot.
   useEffect(() => {
     if (!selected) return undefined;
     const onKey = (e) => {
       if (e.target.closest('input, textarea')) return;
-      if (e.key === 'ArrowLeft') { e.preventDefault(); move(1); }
-      if (e.key === 'ArrowRight') { e.preventDefault(); move(-1); }
+      if (e.key === 'ArrowLeft') { e.preventDefault(); move(1, e.shiftKey); }
+      if (e.key === 'ArrowRight') { e.preventDefault(); move(-1, e.shiftKey); }
       if (e.key === 'Escape') setSelected(null);
     };
     window.addEventListener('keydown', onKey);
@@ -144,10 +153,17 @@ export default function App() {
                   <>
                     <p className="panel-hint">{t('edit_hint')}</p>
                     {selected && (
-                      <div className="button-row move-bar">
-                        <span className="move-bar__word">{t('selected_word')} <strong dir="rtl" lang="he">{syn.slots[selected.w][selected.i]}</strong></span>
-                        <button type="button" className="btn btn-secondary" onClick={() => move(-1)}>→ {t('move_prev')}</button>
-                        <button type="button" className="btn btn-secondary" onClick={() => move(1)}>{t('move_next')} ←</button>
+                      <div className="move-bar" role="group" aria-label={t('selected_word')}>
+                        <span className="move-bar__word">{t('selected_word')} <strong dir="rtl" lang="he">{wordAt(syn, selected.w, selected.i)}</strong></span>
+                        {[false, true].map((rest) => (
+                          <div key={String(rest)} className="move-bar__group" role="group" aria-label={t(rest ? 'move_rest_label' : 'move_one_label')}>
+                            <span className="move-bar__label">{t(rest ? 'move_rest_label' : 'move_one_label')}</span>
+                            <button type="button" className="btn btn-secondary btn-sm" disabled={!canMove(syn, selected.w, selected.i, -1, rest)}
+                                    title={rest ? 'Shift + →' : '→'} onClick={() => move(-1, rest)}>→ {t('move_back')}</button>
+                            <button type="button" className="btn btn-secondary btn-sm" disabled={!canMove(syn, selected.w, selected.i, 1, rest)}
+                                    title={rest ? 'Shift + ←' : '←'} onClick={() => move(1, rest)}>{t('move_fwd')} ←</button>
+                          </div>
+                        ))}
                       </div>
                     )}
                     <WordSynopsis syn={syn} compact={compact} selected={selected} onSelect={setSelected} onToggleUnit={onToggleUnit} />

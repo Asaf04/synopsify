@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadFixtures, scoreFixture } from './score.mjs';
-import { buildSynopsis, toggleBoundary, nudge, hebNum, variantList } from '../src/lib/synopsis.js';
-import { parsePasted, autoSiglum } from '../src/lib/input.js';
+import { buildSynopsis, toggleBoundary, nudge, shiftRest, canMove, hebNum, variantList } from '../src/lib/synopsis.js';
+import { parsePasted, autoSiglum, splitSelection } from '../src/lib/input.js';
 import { similarity, sameReading, isLacuna, legible } from '../src/lib/hebrew.js';
 import { buildWorkbook } from '../src/lib/xlsx.js';
 
@@ -107,6 +107,46 @@ test('moving a word into an empty neighbouring slot', () => {
   assert.deepEqual(moved.problems, []);
   assert.equal(moved.slots[1].filter(Boolean).join(' '), syn.witnesses[1].source);
   assert.equal(nudge(syn, 0, 0, -1), syn); // nothing to move into
+});
+
+test('moving a word together with everything after it', () => {
+  const syn = buildSynopsis([
+    { name: 'א', text: 'אחד יקיים ושנים יוצא ויתן כתובה' },
+    { name: 'ב', text: 'אחד יקיים ושלשה יוצא ויתן כתובה' },
+    { name: 'ג', text: 'אחד יקיים וש<..>יצא ויתן כתובה' },
+  ]);
+  const w = 2;
+  const lac = syn.slots[w].findIndex((t) => t && t.includes('<'));
+  const [s, e] = [syn.spans[w][0].s, syn.spans[w][0].e];
+  assert.ok(s <= lac && lac <= e);
+  // forward: the row reaches the last column, so a column is added
+  assert.ok(canMove(syn, w, s, 1, true));
+  assert.ok(!canMove(syn, w, s, 1)); // alone it has nowhere to go
+  const fwd = shiftRest(syn, w, s, 1);
+  assert.equal(fwd.N, syn.N + 1);
+  assert.deepEqual(fwd.problems, []);
+  assert.deepEqual(fwd.spans[w].map((x) => [x.s, x.e]), [[s + 1, e + 1]]);
+  assert.equal(fwd.slots[w].at(-1), 'כתובה');
+  assert.equal(fwd.slots[w][s], null);
+  // and back again: the added column empties and is dropped
+  const back = shiftRest(fwd, w, s + 1, -1);
+  assert.equal(back.N, syn.N);
+  assert.deepEqual(back.slots, syn.slots);
+  assert.deepEqual(back.problems, []);
+  // the first reading has nothing before it
+  assert.equal(shiftRest(syn, 0, 0, -1), syn);
+});
+
+test('moving selected text out to a witness of its own', () => {
+  const text = 'המדיר את אשתו יקיים שלשה\nוטיקן 130\nהמדיר את אשתו יקיים שנים יוציא\nפירקוביץ 187';
+  const start = text.indexOf('וטיקן'), end = text.indexOf('\nפירקוביץ');
+  const r = splitSelection(text, start, end);
+  assert.equal(r.name, 'וטיקן 130');
+  assert.equal(r.text, 'המדיר את אשתו יקיים שנים יוציא');
+  assert.equal(r.rest, 'המדיר את אשתו יקיים שלשה\nפירקוביץ 187');
+  // a selection without a name line keeps all its text; mid-line cuts join with a space
+  const m = splitSelection('אחד שנים שלשה', 4, 8);
+  assert.deepEqual(m, { rest: 'אחד שלשה', name: null, text: 'שנים' });
 });
 
 test('variant list and Excel workbook', async () => {
